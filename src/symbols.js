@@ -307,3 +307,20 @@ export function buildResolver(files, root) {
     return null;
   };
 }
+
+export function fileDoc(file) {
+  if (!file.text) return '';
+  const head = file.text.slice(0, 4000).replace(/^#![^\n]*\n/, '').replace(/^\s*(?:(?:\/\/|#)\s*-\*-.*\n|(?:\/\/|#)\s*(?:Copyright|SPDX|@license|eslint|prettier|type:|noqa|pylint).*\n)*/i, '');
+  let m;
+  if ((m = head.match(/^\s*(?:r|u)?("""|\'\'\')([\s\S]*?)\1/))) return clean(m[2]);
+  if ((m = head.match(/^\s*\/\*\*?([\s\S]*?)\*\//))) { const t = clean(m[1].replace(/^\s*\*\s?/gm, '')); if (!/copyright|license/i.test(t)) return t; }
+  const lines = [];
+  for (const l of head.split('\n')) {
+    const t = l.trim();
+    if (/^(\/\/[\/!]?|#(?!include|define|if|\[|!)|--)/.test(t)) { lines.push(t.replace(/^(\/\/[\/!]?|#|--)\s?/, '')); continue; }
+    if (!t && !lines.length) continue;
+    break;
+  }
+  const t = clean(lines.join(' '));
+  return /copyright|license|generated|do not edit/i.test(t) ? '' : t;
+}

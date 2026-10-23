@@ -8,7 +8,9 @@ import * as ui from '../src/tui.js';
 import { analyze } from '../src/analyze.js';
 import { Planner } from '../src/plan.js';
 import { build, loadCourse, installHook, registry } from '../src/pipeline.js';
-import { detectProviders } from '../src/llm.js';
+import { detectProviders, makeClient } from '../src/llm.js';
+import { reviewCurriculum, chooseVoice } from '../src/review.js';
+import { describeDirection } from '../src/curriculum.js';
 import { startServer } from '../src/server.js';
 
 const SELF = realpathSync(fileURLToPath(import.meta.url));
@@ -16,7 +18,7 @@ const PREFS = join(LORE_HOME, 'prefs.json');
 const args = process.argv.slice(2);
 const flag = (name) => args.includes(`--${name}`);
 const opt = (name, d) => { const i = args.indexOf(`--${name}`); return i >= 0 && args[i + 1] && !args[i + 1].startsWith('--') ? args[i + 1] : d; };
-const VALUED = new Set(['--model', '--port', '--dir']);
+const VALUED = new Set(['--model', '--port', '--dir', '--voice']);
 const cmd = args.find((a, i) => !a.startsWith('-') && !VALUED.has(args[i - 1])) || '';
 
 function repoRoot(dir) {
@@ -36,6 +38,7 @@ function help() {
   ${c.bold('Usage')}  run ${c.yellow('lore')} inside any repository
 
     ${c.yellow('lore')}                    guided flow: analyze, generate lessons, open the course
+    ${c.yellow('lore plan')}               review the curriculum: skip, add, rename, set the audience
     ${c.yellow('lore build')}              generate the course without questions
     ${c.yellow('lore update')}             refresh only the lessons whose code changed
     ${c.yellow('lore serve')}              open the web app for every course on this machine
@@ -45,6 +48,8 @@ function help() {
   ${c.bold('Options')}
     --model <name>    local model to write narration (Ollama, LM Studio, llama.cpp)
     --no-model        use the built-in writer only
+    --voice <engine[:voice]>   kokoro, say or espeak (e.g. say:Ava, kokoro:bm_george)
+    --no-voice        captions only, no voice-over
     --port <n>        web app port (default 4317)
     --no-open         don't open the browser
     --dir <path>      repo to use instead of the current directory
@@ -80,19 +85,29 @@ async function chooseModel(providers, prefs, interactive) {
 function generateUI() {
   let sp = null;
   let enrichSp = null;
+  let voiceSp = null;
   const fails = [];
+  let voiceErr = null;
   return {
     onEvent(e) {
       if (e.type === 'phase' && e.phase === 'analyze') sp = ui.spinner('Reading the code');
       else if (e.type === 'progress' && sp) sp.sub(`${e.stage === 'scan' ? 'scanning' : e.stage === 'parse' ? 'parsing' : 'finding mechanisms'} ${e.i.toLocaleString()} / ${e.n.toLocaleString()}`);
       else if (e.type === 'analyzed') { sp.sub(''); sp.stop(`Read ${plural(e.analysis.totals.files, 'file')} · ${e.analysis.totals.loc.toLocaleString()} lines · ${plural(e.analysis.totals.symbols, 'symbol')}`); }
-      else if (e.type === 'phase' && e.phase === 'plan') sp = ui.spinner('Planning lessons');
-      else if (e.type === 'phase' && e.phase === 'enrich') { sp?.stop('Lessons planned'); sp = null; enrichSp = ui.spinner(`Writing narration with ${e.model}`); }
-      else if (e.type === 'enrich') { enrichSp.update(`Writing narration with a local model  ${ui.progressBar(e.i - 1, e.n)}`); enrichSp.sub(e.title); }
+      else if (e.type === 'phase' && e.phase === 'plan') sp = ui.spinner('Planning scenes');
+      else if (e.type === 'phase' && e.phase === 'enrich') { sp?.stop('Scenes planned'); sp = null; enrichSp = ui.spinner(`Writing the script with ${e.model}`); }
+      else if (e.type === 'enrich') { enrichSp.update(`Writing the script  ${ui.progressBar(e.i - 1, e.n)}`); enrichSp.sub(`${e.title}${e.scenes ? c.gray(` · ${plural(e.scenes, 'scene')}`) : ''}`); }
       else if (e.type === 'enriched' && !e.ok) fails.push(e.id);
+      else if (e.type === 'phase' && e.phase === 'voice') {
+        if (enrichSp) { enrichSp.sub(''); enrichSp.stop(fails.length ? `Script written (${fails.length} kept the built-in draft)` : 'Script written'); enrichSp = null; }
+        if (sp) { sp.stop('Scenes planned'); sp = null; }
+        voiceSp = ui.spinner('Recording voice-over');
+      } else if (e.type === 'voice' && voiceSp) { voiceSp.update(`Recording voice-over  ${ui.progressBar(e.i - 1, e.n)}`); voiceSp.sub(e.title); }
+      else if (e.type === 'voice-error') voiceErr = e.error;
+      else if (e.type === 'voice-off') { voiceSp?.stop(`Voice-over skipped: ${e.reason.slice(0, 90)}`, false); voiceSp = null; }
       else if (e.type === 'phase' && e.phase === 'write') {
-        if (enrichSp) { enrichSp.sub(''); enrichSp.stop(fails.length ? `Narration written (${fails.length} kept the built-in draft)` : 'Narration written'); enrichSp = null; }
-        if (sp) { sp.stop('Lessons planned'); sp = null; }
+        if (enrichSp) { enrichSp.sub(''); enrichSp.stop(fails.length ? `Script written (${fails.length} kept the built-in draft)` : 'Script written'); enrichSp = null; }
+        if (voiceSp) { voiceSp.sub(''); voiceSp.stop(voiceErr ? `Voice-over recorded, with a problem: ${voiceErr.slice(0, 80)}` : 'Voice-over recorded'); voiceSp = null; }
+        if (sp) { sp.stop('Scenes planned'); sp = null; }
         sp = ui.spinner('Saving the course');
       } else if (e.type === 'done') sp?.stop('Saved to .lore/ (ignored by git)');
     },
@@ -102,9 +117,16 @@ function generateUI() {
 function statusLines(status) {
   const out = [];
   if (status.added.length) out.push(`${c.green('+')} ${plural(status.added.length, 'new lesson')}`);
-  if (status.updated.length) out.push(`${c.yellow('↻')} ${plural(status.updated.length, 'lesson')} updated: ${c.gray(listJoin(status.updated.slice(0, 4)))}${status.updated.length > 4 ? c.gray('…') : ''}`);
+  if (status.updated.length) out.push(`${c.yellow('↻')} ${plural(status.updated.length, 'lesson')} updated: ${c.gray(listJoin(status.updated.slice(0, 4).map((id) => status.titles?.[id] || id)))}${status.updated.length > 4 ? c.gray('…') : ''}`);
   if (status.removed.length) out.push(`${c.red('−')} ${plural(status.removed.length, 'lesson')} retired`);
   if (!out.length) out.push(`Everything is current (${plural(status.kept.length, 'lesson')} unchanged)`);
+  const sc = status.scenes;
+  if (sc && sc.total) {
+    const pct = Math.round((sc.reused / sc.total) * 100);
+    out.push(`${c.cyan('▣')} ${sc.rewritten ? `Re-rendered ${c.bold(sc.rewritten)} of ${sc.total} scenes` : `All ${sc.total} scenes reused`}${sc.reused && sc.rewritten ? c.gray(` · ${pct}% reused untouched`) : ''}`);
+  }
+  const au = status.audio;
+  if (au && (au.recorded || au.reused)) out.push(`${c.cyan('♪')} ${au.recorded ? `Recorded ${plural(au.recorded, 'new voice line')}` : 'No new recording needed'}${au.reused ? c.gray(` · ${au.reused} reused`) : ''}`);
   return out;
 }
 
@@ -130,38 +152,63 @@ async function serveAndWait(root, interactive) {
   return new Promise(() => {});
 }
 
+const gitHead = (root) => { try { return execFileSync('git', ['rev-parse', '--short', 'HEAD'], { cwd: root, stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim(); } catch { return null; } };
+const mins = (ls) => Math.max(1, Math.round(ls.reduce((x, l) => x + l.duration, 0) / 60));
+const voiceLabel = (v) => (!v || v.engine === 'none' ? 'no voice-over' : `${v.engine === 'kokoro' ? 'studio voice' : v.engine === 'say' ? 'macOS voice' : v.engine}${v.voice ? ` ${v.voice}` : ''}`);
+
+async function findModel(prefs, interactive) {
+  const sp = ui.spinner('Looking for local models');
+  const providers = await detectProviders();
+  sp.stop(providers.length ? `Found ${listJoin(providers.map((p) => `${p.name} (${plural(p.models.length, 'model')})`))}` : 'No local model server is running');
+  return chooseModel(providers, prefs, interactive);
+}
+
+async function runBuild(root, config, { full = false } = {}) {
+  const g = generateUI();
+  return build(root, { config, full, onEvent: g.onEvent });
+}
+
 async function guided(root) {
   const prefs = readJSON(PREFS, {});
   console.log(ui.logo());
   ui.intro(`${c.bold(basename(root))} ${c.gray(root)}`);
   const existing = loadCourse(root);
   if (existing) {
-    const head = (() => { try { return execFileSync('git', ['rev-parse', '--short', 'HEAD'], { cwd: root, stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim(); } catch { return null; } })();
+    const head = gitHead(root);
     const behind = head && existing.analysis.git?.short && head !== existing.analysis.git.short;
-    ui.line(`${plural(existing.lessons.length, 'lesson')} across ${plural(existing.tracks.length, 'track')}, last updated ${new Date(existing.updatedAt).toLocaleString()}${existing.config?.model ? ` with ${existing.config.model}` : ''}.`);
+    const dir = describeDirection(existing.curriculum?.direction);
+    ui.line(`${plural(existing.lessons.length, 'lesson')}, about ${mins(existing.lessons)} min · narrated by ${existing.config?.model || 'the built-in writer'} · ${voiceLabel(existing.config?.voice)}`);
+    if (dir) ui.line(c.gray(`Directed ${dir}`));
+    ui.line(c.gray(`Last updated ${new Date(existing.updatedAt).toLocaleString()}`));
     if (behind) ui.line(c.yellow(`The repo moved from ${existing.analysis.git.short} to ${head} since then.`));
     ui.blank();
     const action = await ui.select('What next?', [
       { value: 'open', label: 'Open the course', hint: 'in your browser' },
-      { value: 'update', label: behind ? 'Update lessons for the new commits' : 'Check for changes and update lessons', hint: 'only what changed is rebuilt' },
-      { value: 'model', label: 'Switch the narration model', hint: 'rewrites every lesson' },
+      { value: 'update', label: behind ? 'Update for the new commits' : 'Check for changes and update', hint: 'only scenes whose code changed are re-rendered' },
+      { value: 'review', label: 'Review the curriculum', hint: 'skip, add, rename lessons, set audience and tone' },
+      { value: 'voice', label: 'Change the narrator voice', hint: 're-records audio, keeps the script' },
+      { value: 'model', label: 'Change the script writer', hint: 'rewrites every scene' },
       { value: 'rebuild', label: 'Rebuild from scratch' },
       { value: 'hook', label: 'Keep lessons fresh after every commit', hint: 'installs a git hook' },
       { value: 'quit', label: 'Quit' },
     ], { initial: behind ? 1 : 0 });
     if (action === 'quit') return ui.outro('Bye.');
-    if (action === 'hook') { try { installHook(root, SELF); ui.note('Hook installed', ['After each commit or merge, lore updates affected lessons in the background.']); } catch (e) { ui.warn(e.message); } return ui.outro('Done.'); }
-    if (action === 'update' || action === 'rebuild' || action === 'model') {
-      let config = existing.config;
-      if (action === 'model') {
-        const sp = ui.spinner('Looking for local models');
-        const providers = await detectProviders();
-        sp.stop(providers.length ? `Found ${listJoin(providers.map((p) => p.name))}` : 'No local model server is running');
-        config = { ...(await chooseModel(providers, prefs, true)), tracks: existing.config?.tracks };
-        writeJSON(PREFS, { ...prefs, model: config.model || null });
+    if (action === 'hook') { try { installHook(root, SELF); ui.note('Hook installed', ['After each commit or merge, lore re-renders only the scenes whose code changed.']); } catch (e) { ui.warn(e.message); } return ui.outro('Done.'); }
+    if (action !== 'open') {
+      let config = { ...existing.config };
+      if (action === 'model') { config = { ...(await findModel(prefs, true)), tracks: existing.config?.tracks, voice: existing.config?.voice }; writeJSON(PREFS, { ...prefs, model: config.model || null }); }
+      if (action === 'voice') { config.voice = await chooseVoice(prefs, true); writeJSON(PREFS, { ...readJSON(PREFS, {}), voice: config.voice }); }
+      if (action === 'review') {
+        const sp = ui.spinner('Reading the code');
+        const a = analyze(root);
+        sp.stop(`${c.bold(a.name)} · ${plural(a.totals.codeFiles, 'file')}`);
+        const approved = await reviewCurriculum(root, a, makeClient(config), { intro: true });
+        if (!approved) return ui.outro('Left the curriculum as it was.');
+        ui.line(c.green('Curriculum approved.'));
+        ui.blank();
+        config.tracks = null;
       }
-      const g = generateUI();
-      const { status } = await build(root, { config, full: action === 'rebuild', onEvent: g.onEvent });
+      const { status } = await runBuild(root, config, { full: action === 'rebuild' });
       ui.note('Course updated', statusLines(status));
     }
     return serveAndWait(root, true);
@@ -173,21 +220,22 @@ async function guided(root) {
   sp.stop(`${c.bold(a.name)}${a.description ? c.gray(` — ${a.description.slice(0, 70)}${a.description.length > 70 ? '…' : ''}`) : ''}`);
   if (!a.totals.codeFiles) { ui.warn('No source code found here. Run lore inside a repository.'); return ui.outro('Nothing to do.'); }
   ui.note(`${a.totals.loc.toLocaleString()} lines of code in ${plural(a.totals.codeFiles, 'file')}`, ui.langBars(a.languages.slice(0, 4)));
-  const plan = new Planner(a).plan();
-  const byTrack = (id) => plan.lessons.filter((l) => l.track === id);
-  const mins = (ls) => Math.max(1, Math.round(ls.reduce((x, l) => x + l.duration, 0) / 60));
-  ui.note('Here is the course I can make', plan.tracks.map((t) => `${c.bold(t.title)} ${c.gray(`${plural(byTrack(t.id).length, 'lesson')}, ~${mins(byTrack(t.id))} min`)}  ${c.gray(listJoin(byTrack(t.id).slice(0, 4).map((l) => l.title)))}${byTrack(t.id).length > 4 ? c.gray('…') : ''}`));
-  const tracks = await ui.multiselect('Which tracks should I generate?', plan.tracks.map((t) => ({ value: t.id, label: t.title, hint: t.description })));
 
-  const sp2 = ui.spinner('Looking for local models');
-  const providers = await detectProviders();
-  sp2.stop(providers.length ? `Found ${listJoin(providers.map((p) => `${p.name} (${plural(p.models.length, 'model')})`))}` : 'No local model server is running');
-  const model = await chooseModel(providers, prefs, true);
+  const model = await findModel(prefs, true);
   writeJSON(ensureDir(LORE_HOME) && PREFS, { ...prefs, model: model.model || null });
+  const voice = await chooseVoice(prefs, true, flag('no-voice') ? 'none' : opt('voice'));
+  writeJSON(PREFS, { ...readJSON(PREFS, {}), voice });
 
-  const g = generateUI();
-  const { course } = await build(root, { config: { ...model, tracks }, full: true, onEvent: g.onEvent });
-  ui.note(`Your course is ready: ${plural(course.lessons.length, 'lesson')}, ~${mins(course.lessons)} minutes`, course.tracks.map((t) => `${c.bold(t.title)}  ${c.gray(course.lessons.filter((l) => l.track === t.id).map((l) => l.title).join(' · '))}`));
+  const approved = await reviewCurriculum(root, a, makeClient(model), { intro: true });
+  if (!approved) return ui.outro('Stopped before generating. Run lore again when ready.');
+  ui.line(c.green('Curriculum approved.'));
+  ui.blank();
+
+  const { course, status } = await runBuild(root, { ...model, voice }, { full: true });
+  ui.note(`Your course is ready: ${plural(course.lessons.length, 'lesson')}, about ${mins(course.lessons)} minutes`, [
+    ...course.tracks.map((t) => `${c.bold(t.title)}  ${c.gray(course.lessons.filter((l) => l.track === t.id).map((l) => l.title).join(' · '))}`),
+    ...statusLines(status).filter((l) => /▣|♪/.test(ui.strip(l))),
+  ]);
   if (existsSync(join(root, '.git'))) {
     const hook = await ui.confirm('Keep lessons fresh after every commit? (adds a git hook)', { initial: true });
     if (hook) { try { installHook(root, SELF); ui.line(c.gray('Hook installed in .git/hooks: post-commit, post-merge')); ui.blank(); } catch (e) { ui.warn(e.message); } }
@@ -209,14 +257,32 @@ async function main() {
   }
   if (cmd === 'serve') { ui.intro(c.bold('lore')); return serveAndWait(existsSync(join(root, '.lore', 'course.json')) ? root : null, true); }
   if (cmd === 'hook') { installHook(root, SELF); return console.log('Installed post-commit and post-merge hooks. Lessons will refresh after each commit.'); }
+  if (cmd === 'plan') {
+    console.log(ui.logo());
+    ui.intro(`${c.bold(basename(root))} ${c.gray(root)}`);
+    const existing = loadCourse(root);
+    const sp = ui.spinner('Reading the code');
+    const a = analyze(root);
+    sp.stop(`${c.bold(a.name)} · ${plural(a.totals.codeFiles, 'file')}`);
+    let config = existing?.config;
+    if (!config) config = { ...(await findModel(prefs, true)), voice: await chooseVoice(prefs, true, flag('no-voice') ? 'none' : opt('voice')) };
+    const approved = await reviewCurriculum(root, a, makeClient(config));
+    if (!approved) return ui.outro('Left the curriculum as it was.');
+    const go = await ui.confirm('Curriculum saved. Generate the course now?', { initial: true });
+    if (!go) return ui.outro(`Saved. ${c.yellow('lore update')} will use it.`);
+    const { status } = await runBuild(root, { ...config, tracks: null });
+    ui.note('Course updated', statusLines(status));
+    return ui.outro(`Open it with ${c.yellow('lore serve')}`);
+  }
   if (cmd === 'build' || cmd === 'update') {
     const quiet = flag('quiet');
     const existing = loadCourse(root);
     let config = existing?.config;
     if (!config || opt('model') || flag('no-model') || cmd === 'build') {
       const providers = opt('model') || (!flag('no-model') && prefs.model) ? await detectProviders() : [];
-      config = { ...(await chooseModel(providers, prefs, false)), tracks: existing?.config?.tracks };
+      config = { ...(await chooseModel(providers, prefs, false)), tracks: existing?.config?.tracks, voice: existing?.config?.voice };
     }
+    if (!config.voice || opt('voice') || flag('no-voice')) config.voice = await chooseVoice(prefs, false, flag('no-voice') ? 'none' : opt('voice'));
     if (!quiet) ui.intro(`${c.bold(basename(root))} ${c.gray(root)}`);
     const g = quiet ? { onEvent() {} } : generateUI();
     const { status, course } = await build(root, { config, full: cmd === 'build' && flag('full'), onEvent: g.onEvent });
@@ -225,7 +291,7 @@ async function main() {
   }
   if (cmd && !['start'].includes(cmd)) { console.log(`Unknown command "${cmd}". Run lore --help.`); process.exit(1); }
   if (!ui.isTTY) {
-    const { status } = await build(root, { config: await chooseModel([], prefs, false) });
+    const { status } = await build(root, { config: { ...(await chooseModel([], prefs, false)), voice: await chooseVoice(prefs, false) } });
     console.log(statusLines(status).map(ui.strip).join('\n'));
     return;
   }

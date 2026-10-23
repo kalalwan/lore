@@ -33,6 +33,21 @@ const changed = second.course.lessons.find((l) => l.id === 'concept-cache').chan
 assert.match(changed, /maxSize 100 → 500/, 'change note names the parameter');
 assert.ok(second.status.kept.includes('setup'), 'unrelated lessons are kept');
 
+assert.ok(second.status.scenes.rewritten < second.status.scenes.total / 2, 'only changed scenes are re-rendered');
+
 const third = await build(root, { config: { provider: 'none' } });
 assert.equal(third.status.updated.length + third.status.added.length, 0, 'no changes means no rebuilds');
+assert.equal(third.status.scenes.rewritten, 0, 'no scenes re-rendered when nothing changed');
+
+// curriculum: plain-language instructions become edits, and the build honours them
+const { parseInstruction, applyOps } = await import('../src/curriculum.js');
+const { saveCurriculum } = await import('../src/pipeline.js');
+const listed = third.course.lessons.map((l) => ({ id: l.id, title: l.title, track: l.track }));
+const { ops } = parseInstruction('skip the setup lesson, add a lesson on how the cache evicts entries; audience is new hires', listed);
+assert.deepEqual(ops.map((o) => o.op), ['skip', 'add', 'direction'], 'instruction parsed into skip, add, direction');
+saveCurriculum(root, applyOps({}, ops).cur);
+const fourth = await build(root, { config: { provider: 'none' } });
+const ids4 = fourth.course.lessons.map((l) => l.id);
+assert.ok(!ids4.includes('setup'), 'skipped lesson is gone');
+assert.ok(ids4.some((id) => id.startsWith('topic-')), 'custom topic lesson was added');
 console.log(`ok · ${ids.length} lessons · updated after change: ${second.status.updated.join(', ')}`);

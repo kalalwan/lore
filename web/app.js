@@ -1,6 +1,6 @@
 import { Player, store } from './player.js';
 import { esc, lineHTML, familyOf } from './hl.js';
-import { archSVG, palette, makeScene, fitTransform } from './scenes.js';
+import { archSVG, palette, fitTransform, stillFrame } from './scenes.js';
 
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
@@ -169,14 +169,15 @@ async function viewHome() {
 }
 
 // ───────────── course ─────────────
-function figureThumb(lesson, course, w = 320) {
-  const sc = lesson.scenes.find((s) => s.kind === 'figure') || lesson.scenes.find((s) => s.kind === 'arch') || lesson.scenes.find((s) => s.kind === 'code') || lesson.scenes[0];
-  try {
-    const r = makeScene(sc, { pal: palette(), course, dur: sc.dur });
-    const t = sc.kind === 'figure' ? 3.2 : sc.dur * 0.6;
-    const f = r.frame(t);
-    return `<svg viewBox="0 0 1280 720" class="thumb" width="${w}" aria-hidden="true"><rect width="1280" height="720" class="stage-bg"/>${r.under ? f : ''}${r.static}${r.under ? '' : f}</svg>`;
-  } catch { return ''; }
+const voiceName = (v) => (!v || v.engine === 'none' ? 'no voice-over' : v.engine === 'kokoro' ? `studio voice ${esc(v.voice || '')}` : v.engine === 'say' ? `voice: ${esc(v.voice || 'macOS')}` : `voice: ${esc(v.engine)}`);
+function dirLine(c) {
+  const d = c.curriculum?.direction || {};
+  const parts = [d.audience && `for ${d.audience}`, d.focus && `focused on ${d.focus}`, d.tone && `tone: ${d.tone}`].filter(Boolean);
+  return parts.length ? `Curriculum ${parts.join(', ')}` : '';
+}
+function figureThumb(lesson, course) {
+  const sc = lesson.scenes.find((s) => s.kind === 'figure') || lesson.scenes.find((s) => s.kind === 'hook') || lesson.scenes[0];
+  try { return stillFrame(sc, course, sc.kind === 'figure' ? 3.2 : Math.min(sc.dur * 0.8, 4.5)).replace('class="still"', 'class="still thumb"'); } catch { return ''; }
 }
 
 function viewCourse() {
@@ -199,14 +200,15 @@ function viewCourse() {
       </div>
       <div class="fresh-box ${behind ? 'behind' : ''}">
         <span class="fresh-state">${behind ? `The repo is at ${esc(c.head)}, lessons describe ${esc(a.git.short)}` : `Lessons match ${esc(a.git?.short || 'the working tree')}`}</span>
-        <span class="fresh-sub">Last updated ${ago(c.updatedAt)}${c.config?.model ? ` · narration by ${esc(c.config.model)}` : ' · built-in narration'}</span>
+        <span class="fresh-sub">Last updated ${ago(c.updatedAt)} · script by ${c.config?.model ? esc(c.config.model) : 'the built-in writer'} · ${voiceName(c.config?.voice)}</span>
+        ${dirLine(c) ? `<span class="fresh-dir">${esc(dirLine(c))}</span>` : ''}
         <button class="btn ${behind ? 'primary' : ''}" id="refresh">${icon('refresh')}${behind ? 'Update lessons' : 'Check for changes'}</button>
         <span class="refresh-log" id="refresh-log"></span>
       </div>
     </header>
 
     ${nx ? `<a class="continue" href="#/p/${c.id}/l/${nx.id}">
-      ${figureThumb(nx, c, 300)}
+      ${figureThumb(nx, c)}
       <span class="continue-body">
         <span class="continue-k">${p[nx.id]?.done ? 'Watch again: this lesson changed' : Object.keys(p).length ? 'Continue' : 'Start here'}</span>
         <span class="continue-title">${esc(nx.title)}</span>
@@ -223,7 +225,7 @@ function viewCourse() {
             return `<li class="lesson-row ${s.key}"><a href="#/p/${c.id}/l/${l.id}">
               <span class="lr-mark">${s.key === 'done' ? icon('check') : ''}</span>
               <span class="lr-body"><span class="lr-title">${esc(l.title)}</span><span class="lr-sum">${esc(l.summary)}</span>
-              ${l.change && (s.key === 'updated' || s.key === 'changed' || s.key === 'new') ? `<span class="lr-change">${esc(l.change.text)}${l.change.commit ? ` · ${esc(l.change.commit)}` : ''}</span>` : ''}</span>
+              ${l.change && (s.key === 'updated' || s.key === 'changed' || s.key === 'new') ? `<span class="lr-change">${esc(l.change.text)}${l.change.scenes ? ` · ${l.change.scenes.changed} of ${l.change.scenes.total} scenes re-rendered` : ''}${l.change.commit ? ` · ${esc(l.change.commit)}` : ''}</span>` : ''}</span>
               <span class="lr-side">${s.label ? `<span class="pill ${s.key}">${esc(s.label)}</span>` : ''}<span class="lr-dur">${fmtDur(l.duration)}</span></span>
             </a></li>`;
           }).join('')}</ol></section>`).join('')}
@@ -237,7 +239,8 @@ function viewCourse() {
           <h2>What changed</h2>
           <ol class="changes">${c.history.slice(0, 8).map((h) => `<li>
             <span class="ch-when">${ago(h.at)}${h.commit ? ` · <code>${esc(h.commit)}</code>` : ''}</span>
-            <span class="ch-what">${h.initial ? `Course created${h.subject ? ` at <q>${esc(h.subject)}</q>` : ''}` : `${h.changedFiles} file${h.changedFiles === 1 ? '' : 's'} changed${h.subject ? ` · <q>${esc(h.subject)}</q>` : ''}`}</span>
+            <span class="ch-what">${h.initial ? `Course created${h.subject ? ` at <q>${esc(h.subject)}</q>` : ''}` : (h.changedFiles ? `${h.changedFiles} file${h.changedFiles === 1 ? '' : 's'} changed${h.subject ? ` · <q>${esc(h.subject)}</q>` : ''}` : 'Rebuilt for a new curriculum, writer or voice')}</span>
+            ${h.scenes && h.scenes.total ? `<span class="ch-cost"><i style="width:${Math.max(2, Math.round((h.scenes.rewritten / h.scenes.total) * 100))}%"></i></span><span class="ch-cost-t">${h.initial ? `${h.scenes.total} scenes rendered` : h.scenes.rewritten ? `Re-rendered ${h.scenes.rewritten} of ${h.scenes.total} scenes` : `All ${h.scenes.total} scenes reused`}${h.audio && (h.audio.recorded || !h.initial) ? ` · ${h.audio.recorded ? `${h.audio.recorded} voice line${h.audio.recorded === 1 ? '' : 's'} recorded` : 'no new voice-over'}` : ''}</span>` : ''}
             ${!h.initial ? `<span class="ch-lessons">${[...h.updated.map((id) => ['↻', id]), ...h.added.map((id) => ['+', id]), ...h.removed.map((id) => ['−', id])].slice(0, 6).map(([k, id]) => { const l = c.lessons.find((x) => x.id === id); return `<span>${k} ${l ? `<a href="#/p/${c.id}/l/${id}">${esc(l.title)}</a>` : esc(id)}</span>`; }).join('') || '<span class="muted">No lessons needed changes</span>'}</span>` : ''}
           </li>`).join('')}</ol>
         </section>
@@ -258,15 +261,16 @@ function refresh(full = false) {
   const es = new EventSource(`/api/projects/${state.course.id}/refresh${full ? '?full=1' : ''}`);
   es.onmessage = async (m) => {
     const e = JSON.parse(m.data);
-    if (e.type === 'phase') say({ analyze: 'Reading the code…', plan: 'Planning lessons…', enrich: `Writing narration with ${e.model}…`, write: 'Saving…' }[e.phase] || '');
-    if (e.type === 'enrich') say(`Writing narration ${e.i} of ${e.n}: ${e.title}`);
+    if (e.type === 'phase') say({ analyze: 'Reading the code…', plan: 'Comparing scenes with the last version…', enrich: `Rewriting changed scenes with ${e.model}…`, voice: 'Checking voice-over…', write: 'Saving…' }[e.phase] || '');
+    if (e.type === 'enrich') say(`Rewriting ${e.title} (${e.scenes} scene${e.scenes === 1 ? '' : 's'})`);
+    if (e.type === 'voice') say(`Recording voice-over: ${e.title}`);
     if (e.type === 'error') { say(e.message); es.close(); if (btn) btn.disabled = false; }
     if (e.type === 'done') {
       es.close();
       const st = e.status;
       const n = st.updated.length + st.added.length + st.removed.length;
       await loadCourse(state.course.id, true);
-      toast(n ? `${n} lesson${n === 1 ? '' : 's'} updated` : 'Everything is already up to date');
+      toast(n ? `${n} lesson${n === 1 ? '' : 's'} updated · ${st.scenes.rewritten} of ${st.scenes.total} scenes re-rendered` : 'Everything is already up to date');
       route();
     }
   };
@@ -296,12 +300,12 @@ function viewLesson(lid, q) {
         <span title="${esc(l.generatedBy || '')}">${/heuristic/.test(l.generatedBy || '') ? 'Built-in narration' : `Narrated with ${esc(l.generatedBy || '')}`}</span>
         <span>Revision ${l.revision || 1} · ${ago(l.updatedAt || c.updatedAt)}</span>
       </div>
-      ${l.change && (changedSince || l.status === 'updated') ? `<div class="change-note"><b>${changedSince ? 'Changed since you watched' : 'Updated'}</b> ${esc(l.change.text)}${l.change.commit ? ` <code>${esc(l.change.commit)}</code>` : ''}</div>` : ''}
+      ${l.change && (changedSince || l.status === 'updated') ? `<div class="change-note"><b>${changedSince ? 'Changed since you watched' : 'Updated'}</b> ${esc(l.change.text)}${l.change.scenes ? `. ${l.change.scenes.changed} of ${l.change.scenes.total} scenes were re-rendered; they're marked in the chapter list` : ''}${l.change.commit ? ` <code>${esc(l.change.commit)}</code>` : ''}</div>` : ''}
     </header>
     <div class="lesson-grid">
       <div class="lesson-main">
         <div class="player" id="player"></div>
-        <ol class="chapters">${l.scenes.map((s, i) => { const t0 = tStart; tStart += s.dur; return `<li><button data-i="${i}"><span class="ch-t">${Math.floor(t0 / 60)}:${String(Math.floor(t0 % 60)).padStart(2, '0')}</span><span class="ch-n">${esc(s.kind === 'code' ? s.data.symbol || s.title : s.title || s.kind)}</span></button></li>`; }).join('')}</ol>
+        <ol class="chapters">${l.scenes.map((s, i) => { const t0 = tStart; tStart += s.dur; return `<li class="${(l.revision || 1) > 1 && s.rev === l.revision ? 'fresh' : ''}"><button data-i="${i}"${(l.revision || 1) > 1 && s.rev === l.revision ? ' title="Re-rendered in the latest update"' : ''}><span class="ch-t">${Math.floor(t0 / 60)}:${String(Math.floor(t0 % 60)).padStart(2, '0')}</span><span class="ch-n">${esc(s.kind === 'code' ? s.data.symbol || s.title : s.title || s.kind)}</span></button></li>`; }).join('')}</ol>
       </div>
       <aside class="lesson-side">
         <div class="tabs" role="tablist">

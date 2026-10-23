@@ -11,6 +11,7 @@ export const c = {
   italic: wrap(3, 23),
   under: wrap(4, 24),
   inverse: wrap(7, 27),
+  strike: wrap(9, 29),
   red: wrap(31, 39),
   green: wrap(32, 39),
   yellow: wrap(33, 39),

@@ -1,6 +1,6 @@
 import { posix, basename } from 'node:path';
 import { scan, languageStats, gitInfo, CODE_FAMILIES } from './scan.js';
-import { extractSymbols, extractImports, buildResolver } from './symbols.js';
+import { extractSymbols, extractImports, buildResolver, fileDoc } from './symbols.js';
 import { detectConcepts } from './concepts.js';
 import { humanize } from './util.js';
 
@@ -317,6 +317,7 @@ export function analyze(root, opts = {}) {
     path: f.path, lang: f.lang, family: f.family, loc: f.loc, size: f.size, hash: f.hash,
     module: fileMod.get(f.path) || null, test: isTestPath(f.path), fanIn: indeg.get(f.path) || 0,
     imports: [...(edges.get(f.path) || [])],
+    doc: f.text && CODE_FAMILIES.has(f.family) ? fileDoc(f).slice(0, 240) : '',
     symbols: (symbolsByFile.get(f.path) || []).map((s) => ({ name: s.name, kind: s.kind, line: s.line, end: s.end, doc: s.doc, sig: s.sig, exported: s.exported })),
   }));
 

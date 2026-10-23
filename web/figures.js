@@ -29,10 +29,19 @@ export class Iso {
     const top = this.pts([P(0, 0, 1), P(1, 0, 1), P(1, 1, 1), P(0, 1, 1)]);
     const left = this.pts([P(0, 1, 0), P(1, 1, 0), P(1, 1, 1), P(0, 1, 1)]);
     const right = this.pts([P(1, 0, 0), P(1, 1, 0), P(1, 1, 1), P(1, 0, 1)]);
-    return `<g${op}><polygon points="${left}" fill="${color}" stroke="${stroke}" stroke-width="${sw}" stroke-linejoin="round"/><polygon points="${right}" fill="${shade(color, -0.2)}" stroke="${stroke}" stroke-width="${sw}" stroke-linejoin="round"/><polygon points="${top}" fill="${shade(color, 0.28)}" stroke="${stroke}" stroke-width="${sw}" stroke-linejoin="round"/></g>`;
+    const bright = o.glow || (!this.pal.light && [this.pal.hl, this.pal.ok, this.pal.bad, this.pal.req].includes(color));
+    const dark = !this.pal.light;
+    const topFill = shade(color, dark ? 0.18 : 0.28);
+    const edge = dark ? (bright ? shade(color, 0.45) : 'rgba(160,190,250,0.28)') : stroke;
+    return `<g${op}${bright ? ' filter="url(#glow)"' : ''}><polygon points="${left}" fill="${color}" stroke="${edge}" stroke-width="${sw}" stroke-linejoin="round"/><polygon points="${right}" fill="${shade(color, dark ? -0.35 : -0.2)}" stroke="${edge}" stroke-width="${sw}" stroke-linejoin="round"/><polygon points="${top}" fill="${topFill}" stroke="${dark ? shade(color, 0.5) : stroke}" stroke-width="${dark ? 1.3 : sw}" stroke-linejoin="round"/></g>`;
   }
   plate(x, y, z, w, d, color, o = {}) {
-    return `<polygon points="${this.pts([[x, y, z], [x + w, y, z], [x + w, y + d, z], [x, y + d, z]])}" fill="${color}" stroke="${o.stroke || this.pal.line}" stroke-width="${o.sw || 1}" ${o.dash ? `stroke-dasharray="${o.dash}"` : ''} opacity="${o.opacity ?? 1}"/>`;
+    let g = '';
+    if (!this.pal.light && !o.dash && w > 3 && d > 2) {
+      for (let i = 1; i < w; i += 1) g += this.line([x + i, y, z], [x + i, y + d, z], { color: 'rgba(120,160,240,0.07)', w: 1 });
+      for (let j = 1; j < d; j += 1) g += this.line([x, y + j, z], [x + w, y + j, z], { color: 'rgba(120,160,240,0.07)', w: 1 });
+    }
+    return `<polygon points="${this.pts([[x, y, z], [x + w, y, z], [x + w, y + d, z], [x, y + d, z]])}" fill="${color === this.pal.floor && !this.pal.light ? '#0D1630' : color}" stroke="${o.stroke || this.pal.line}" stroke-width="${o.sw || 1}" ${o.dash ? `stroke-dasharray="${o.dash}"` : ''} opacity="${o.opacity ?? 1}"/>${g}`;
   }
   line(a, b, o = {}) {
     const [x1, y1] = this.p(...a); const [x2, y2] = this.p(...b);
@@ -54,10 +63,10 @@ export class Iso {
 }
 
 function readout(pal, rows, x = 952, y = 92) {
-  const h = 28 + rows.length * 32;
-  let s = `<!--RO--><g class="readout"><rect x="${x}" y="${y}" width="284" height="${h}" rx="10" fill="${pal.card}" stroke="${pal.rule}"/>`;
+  const h = 46 + rows.length * 32;
+  let s = `<!--RO--><g class="readout"><g filter="url(#softShadow)"><rect x="${x}" y="${y}" width="284" height="${h}" rx="14" fill="${pal.light ? pal.card : 'url(#glassGrad)'}" stroke="${pal.light ? pal.rule : 'rgba(150,180,240,.22)'}"/></g><rect x="${x + 20}" y="${y}" width="244" height="3" rx="1.5" fill="${pal.hl}"/><text x="${x + 18}" y="${y + 27}" class="ro-title">Live readout</text><circle cx="${x + 266}" cy="${y + 21}" r="4" fill="${pal.ok}"/>`;
   rows.forEach(([k, v, hl], i) => {
-    const yy = y + 36 + i * 32;
+    const yy = y + 56 + i * 32;
     s += `<text x="${x + 18}" y="${yy}" class="ro-k">${esc(k)}</text><text x="${x + 266}" y="${yy}" text-anchor="end" class="ro-v" ${hl ? `fill="${hl}"` : ''}>${esc(v)}</text>`;
   });
   return s + '</g>';

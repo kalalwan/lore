@@ -179,3 +179,31 @@ export function logo() {
 }
 
 export { isTTY, W, S };
+
+/** A one-line text prompt. Enter submits (empty is allowed), esc clears. */
+export async function input(message, { placeholder = '', hint = '', empty = '' } = {}) {
+  if (!isTTY) return '';
+  let v = '';
+  let cur = 0;
+  const draw = renderer();
+  const render = (done) => {
+    if (done) return `${S.done}  ${message}\n${S.bar}  ${c.dim(v || empty || placeholder)}\n${S.bar}\n`;
+    const shown = v ? `${v.slice(0, cur)}${c.inverse(v[cur] || ' ')}${v.slice(cur + 1)}` : `${c.inverse(placeholder[0] || ' ')}${c.gray(placeholder.slice(1))}`;
+    return `${S.step}  ${c.bold(message)}\n${S.bar}  ${c.yellow('›')} ${shown}\n${hint ? `${S.bar}  ${c.gray(hint)}\n` : ''}`;
+  };
+  draw(render());
+  return withKeys((str, key, finish) => {
+    if (key.name === 'return') { draw(render(true)); return finish(v.trim()); }
+    if (key.name === 'escape') { v = ''; cur = 0; }
+    else if (key.name === 'backspace') { if (cur > 0) { v = v.slice(0, cur - 1) + v.slice(cur); cur--; } }
+    else if (key.name === 'delete') { v = v.slice(0, cur) + v.slice(cur + 1); }
+    else if (key.name === 'left') cur = Math.max(0, cur - 1);
+    else if (key.name === 'right') cur = Math.min(v.length, cur + 1);
+    else if (key.name === 'home' || (key.ctrl && key.name === 'a')) cur = 0;
+    else if (key.name === 'end' || (key.ctrl && key.name === 'e')) cur = v.length;
+    else if (key.ctrl && key.name === 'u') { v = v.slice(cur); cur = 0; }
+    else if (key.ctrl && key.name === 'w') { const b = v.slice(0, cur).replace(/\S+\s*$/, ''); v = b + v.slice(cur); cur = b.length; }
+    else if (str && !key.ctrl && !key.meta && str.length >= 1 && str >= ' ') { v = v.slice(0, cur) + str + v.slice(cur); cur += str.length; }
+    draw(render());
+  });
+}

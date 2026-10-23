@@ -1,37 +1,58 @@
 import { posix } from 'node:path';
-import { humanize, listJoin, plural, wordsDuration, seeded, shuffle, truncate } from './util.js';
+import { humanize, listJoin, plural, wordsDuration, seeded, shuffle, truncate, sha1, slug } from './util.js';
 import { CONCEPTS } from './concepts.js';
 import { isTestPath } from './analyze.js';
+import { archetype, protagonist, bigQuestion, CONCEPT_STORY, lineNote, fileLabel } from './story.js';
+import { tokenize } from './search.js';
 
 const COMMON_LANGS = ['Python', 'JavaScript', 'TypeScript', 'Go', 'Rust', 'Java', 'C++', 'Ruby', 'C#', 'PHP', 'Kotlin', 'Swift'];
 
-function cap(s) { return String(s).charAt(0).toUpperCase() + String(s).slice(1); }
-function sentence(s) { s = String(s || '').trim(); if (!s) return ''; return /[.!?]$/.test(s) ? cap(s) : cap(s) + '.'; }
-function shortDoc(doc) {
+const cap = (s) => String(s).charAt(0).toUpperCase() + String(s).slice(1);
+const sentence = (s) => { s = String(s || '').trim(); if (!s) return ''; return /[.!?]$/.test(s) ? cap(s) : cap(s) + '.'; };
+function shortDoc(doc, n = 140) {
   if (!doc) return '';
+  const cut = (t) => { if (t.length <= n) return t; const c = t.slice(0, n); const i = Math.max(c.lastIndexOf(', '), c.lastIndexOf(' (')); return (i > n * 0.5 ? c.slice(0, i) : c.slice(0, c.lastIndexOf(' '))).replace(/[,;:(]$/, ''); };
   doc = doc.replace(/:\w+:`~?\.?([^`]+)`/g, '$1').replace(/``([^`]+)``/g, '$1').replace(/`([^`]+)`/g, '$1').replace(/\{@\w+\s+([^}]+)\}/g, '$1');
   const first = doc.split(/(?<=[.!?])\s/)[0];
-  return truncate(first.replace(/^(returns?|gets?|creates?)\b/i, (m) => m.toLowerCase()), 140);
+  return cut(first);
 }
+const lowerFirst = (s) => String(s).replace(/^[A-Z](?![A-Z])/, (x) => x.toLowerCase());
 function fmtNum(n) {
   if (n >= 1000) return `${(n / 1000).toFixed(n >= 10000 ? 0 : 1).replace(/\.0$/, '')} thousand`;
-  return String(n);
+  return String(n >= 100 ? Math.round(n / 10) * 10 : n);
 }
+// A scene's fingerprint covers what the viewer sees and hears about, at the precision it's shown.
+// Counts are rounded to two significant figures and commit metadata is ignored, so adding one
+// line somewhere doesn't re-voice the "lay of the land" scene. Visuals still render from fresh data.
+const VOLATILE = new Set(['head', 'short', 'sha', 'subject', 'date', 'author', 'at', 'updatedAt']);
+const COUNTS = /^(loc|lines|files|codeFiles|symbols|bytes|commits|size|fanIn|fanOut|count)$/;
+const round2 = (n) => { if (!Number.isFinite(n) || Math.abs(n) < 100) return n; const p = Math.pow(10, Math.floor(Math.log10(Math.abs(n))) - 1); return Math.round(n / p) * p; };
+function stable(v, k) {
+  if (Array.isArray(v)) return v.map((x) => stable(x));
+  if (v && typeof v === 'object') { const o = {}; for (const key of Object.keys(v)) if (!VOLATILE.has(key)) o[key] = stable(v[key], key); return o; }
+  if (typeof v === 'number' && k && COUNTS.test(k)) return round2(v);
+  if (typeof v === 'number' && k === 'share') return Math.round(v * 50) / 50;
+  return v;
+}
+// The built-in draft narration is included because it carries context the data doesn't, like a scene's
+// position ("It starts with…" vs "Then…"). If the draft would change, the scene has changed.
+export const fingerprint = (s) => sha1(JSON.stringify([s.kind, s.title, stable(s.data), s.narration || ''])).slice(0, 12);
 
 export class Planner {
-  constructor(a) {
+  constructor(a, curriculum = {}) {
     this.a = a;
+    this.cur = curriculum || {};
     this.fileBy = new Map(a.files.map((f) => [f.path, f]));
     this.texts = a._texts;
     this.modBy = new Map(a.modules.map((m) => [m.id, m]));
+    this.arch = archetype(a);
+    this.hero = protagonist(a, this.arch);
+    this.question = bigQuestion(a, this.hero, this.arch);
   }
 
-  lines(path) {
-    const t = this.texts.get(path);
-    return t == null ? null : t.split('\n');
-  }
+  lines(path) { const t = this.texts.get(path); return t == null ? null : t.split('\n'); }
 
-  excerpt(path, start, end, max = 22) {
+  excerpt(path, start, end, max = 18) {
     const ls = this.lines(path);
     if (!ls) return null;
     start = Math.max(1, start || 1);
@@ -41,17 +62,21 @@ export class Planner {
     const f = this.fileBy.get(path);
     const body = ls.slice(start - 1, end);
     const minIndent = Math.min(...body.filter((l) => l.trim()).map((l) => (l.match(/^[ \t]*/) || [''])[0].replace(/\t/g, '    ').length));
-    return { file: path, start, end, lang: f?.lang || '', lines: body.map((l) => l.replace(/\t/g, '    ').slice(Number.isFinite(minIndent) ? minIndent : 0).slice(0, 140)) };
+    return { file: path, start, end, lang: f?.lang || '', lines: body.map((l) => l.replace(/\t/g, '    ').slice(Number.isFinite(minIndent) ? minIndent : 0).slice(0, 120)) };
   }
 
-  symbolExcerpt(path, sym, max = 22) {
+  symbolExcerpt(path, sym, max = 18) {
     const ex = this.excerpt(path, sym.line, sym.end, max);
     if (!ex) return null;
-    const n = ex.end - ex.start + 1;
-    const hl = [{ from: 0, to: 0, at: 0 }];
-    if (n > 4) hl.push({ from: 1, to: Math.min(n - 1, Math.max(1, Math.floor(n * 0.45))), at: 0.3 });
-    if (n > 8) hl.push({ from: Math.floor(n * 0.5), to: n - 1, at: 0.65 });
-    ex.highlights = hl;
+    const n = ex.lines.length;
+    const blocks = [{ from: 0, to: 0, at: 0 }];
+    if (n > 4) blocks.push({ from: 1, to: Math.min(n - 1, Math.max(1, Math.floor(n * 0.45))), at: 0.33 });
+    if (n > 8) blocks.push({ from: Math.floor(n * 0.5), to: n - 1, at: 0.66 });
+    ex.highlights = blocks;
+    ex.notes = blocks.map((b) => {
+      for (let i = b.from; i <= b.to; i++) { const t = lineNote(ex.lines[i]); if (t) return { line: i, text: t, at: b.at }; }
+      return null;
+    }).filter(Boolean);
     return ex;
   }
 
@@ -100,13 +125,14 @@ export class Planner {
     if (!ex) return null;
     const uses = this.usages(sym.name, sym.file);
     const kind = sym.kind === 'method' ? 'method' : sym.kind === 'function' ? 'function' : sym.kind;
-    const parts = [];
-    parts.push(lead || `Here is ${sym.name}, a ${kind} in ${posix.basename(sym.file)}.`);
-    if (sym.doc) parts.push(sentence(shortDoc(sym.doc)));
-    else parts.push(`Read the first line for its inputs, then follow the highlighted lines to see what it does with them.`);
-    if (uses.length) parts.push(`It is referenced from ${plural(uses.length, 'other file')}${uses.length <= 3 ? `: ${listJoin(uses.map((u) => posix.basename(u)))}` : `, including ${listJoin(uses.slice(0, 2).map((u) => posix.basename(u)))}`}.`);
-    const narration = parts.join(' ');
-    return { kind: 'code', title: sym.name, narration, data: { ...ex, symbol: sym.name, symbolKind: kind, uses: uses.slice(0, 8) } };
+    const parts = [lead || `Meet ${sym.name}, a ${kind} in ${posix.basename(sym.file)}.`];
+    if (sym.doc) parts.push(`Its job: ${lowerFirst(sentence(shortDoc(sym.doc)))}`);
+    const firstNote = ex.notes[0]?.text;
+    if (firstNote && /^takes/.test(firstNote)) parts.push(`It ${firstNote}.`);
+    const later = ex.notes.slice(1).map((n) => n.text);
+    if (later.length) parts.push(`Then it ${listJoin(later.slice(0, 2))}.`);
+    if (uses.length) parts.push(uses.length > 5 ? `${plural(uses.length, 'other file')} rely on it, so it's worth knowing well.` : `You'll see it again in ${listJoin(uses.slice(0, 2).map((u) => posix.basename(u)))}.`);
+    return { kind: 'code', title: sym.name, narration: parts.join(' '), data: { ...ex, symbol: sym.name, symbolKind: kind, uses: uses.slice(0, 6) } };
   }
 
   deps(paths) {
@@ -114,7 +140,12 @@ export class Planner {
   }
 
   finalize(lesson) {
-    lesson.scenes = lesson.scenes.filter(Boolean).map((s, i) => ({ id: `${lesson.id}#${i}`, ...s, dur: s.kind === 'figure' ? Math.max(14, wordsDuration(s.narration)) : s.dur || wordsDuration(s.narration, s.kind === 'title' ? 4 : 5) }));
+    lesson.scenes = lesson.scenes.filter(Boolean).map((s, i) => {
+      const sc = { id: `${lesson.id}#${i}`, ...s };
+      sc.fp = fingerprint(sc);
+      sc.dur = sc.kind === 'figure' ? Math.max(14, wordsDuration(sc.narration)) : wordsDuration(sc.narration, sc.kind === 'hook' ? 5 : 4);
+      return sc;
+    });
     lesson.duration = Math.round(lesson.scenes.reduce((a, s) => a + s.dur, 0));
     lesson.generatedBy = 'lore-heuristic';
     lesson.transcript = lesson.scenes.map((s) => s.narration).join(' ');
@@ -128,43 +159,78 @@ export class Planner {
     return { q, options: shuffled, answer: shuffled.indexOf(correct), explain };
   }
 
+  mods() { return this.a.modules.filter((m) => !m.test && m.id !== '__other__'); }
+
+  role(m) {
+    if (!this._roles) this._roles = new Map();
+    if (this._roles.has(m.id)) return this._roles.get(m.id);
+    const r = this._role(m);
+    this._roles.set(m.id, r);
+    return r;
+  }
+
+  _role(m) {
+    const docFiles = [...m.files.filter((p) => /(^|\/)(__init__\.py|index\.[jt]sx?|mod\.rs|lib\.rs|doc\.go|package-info\.java)$/.test(p)), ...m.keyFiles];
+    for (const p of docFiles) {
+      const d = this.fileBy.get(p)?.doc;
+      if (d && d.split(' ').length >= 4 && !/^(this file|todo|fixme|auto-?generated)/i.test(d)) return shortDoc(d.replace(/^Package \w+ /, ''), 100);
+    }
+    const sym = this.pickSymbols(m.keyFiles.slice(0, 3), 1)[0];
+    if (sym?.doc && /^(class|type|struct|interface|trait|module)$/.test(sym.kind) && shortDoc(sym.doc, 200).length <= 100) return shortDoc(sym.doc, 100);
+    const kf = m.keyFiles.slice(0, 2).map((p) => posix.basename(p));
+    return m.single ? `${fmtNum(m.loc)} lines in a single file${sym ? `, built around ${sym.name}` : ''}` : kf.length ? `${fmtNum(m.loc)} lines, centered on ${listJoin(kf)}` : `${fmtNum(m.loc)} lines`;
+  }
+
+  modulePath() {
+    const entry = this.a.entries[0];
+    const fm = entry && this.fileBy.get(entry.path)?.module;
+    const edges = this.a.moduleEdges;
+    const start = fm && this.modBy.get(fm) ? fm : this.mods()[0]?.id;
+    if (!start) return [];
+    const path = [start];
+    let cur = start;
+    for (let i = 0; i < 4; i++) {
+      const next = edges.filter((e) => e.from === cur && !path.includes(e.to) && this.modBy.get(e.to) && !this.modBy.get(e.to).test).sort((x, y) => y.weight - x.weight)[0];
+      if (!next) break;
+      path.push(next.to);
+      cur = next.to;
+    }
+    return path.map((id) => this.modBy.get(id)).filter(Boolean);
+  }
+
+  // ───────────── lessons ─────────────
   overview() {
     const a = this.a;
     const rnd = seeded('overview' + a.name);
     const main = a.languages[0];
-    const mods = a.modules.filter((m) => !m.test && m.id !== '__other__');
-    const top = [...mods].sort((x, y) => y.fanIn - x.fanIn)[0];
-    const entry = a.entries[0];
+    const mods = this.mods();
+    const hub = [...mods].sort((x, y) => y.fanIn - x.fanIn)[0];
+    const desc = (a.description || '').split(/(?<=[.!?])\s+/)[0].split(' ').slice(0, 28).join(' ');
     const scenes = [];
-    scenes.push({ kind: 'title', title: a.name, narration: `Welcome to ${a.name}. ${sentence((a.description || '').split(/(?<=[.!?])\s+/).slice(0, 2).join(' ')) || `This course walks you through how it is built.`}`, data: { eyebrow: 'Overview', subtitle: a.description } });
+    scenes.push({ kind: 'hook', title: a.name, narration: `This is ${a.name}. ${sentence(desc)} Over the next few minutes, we'll answer one question. ${this.question}`, data: { eyebrow: 'The big picture', question: this.question, hero: this.hero.label, subtitle: desc } });
     const langs = a.languages.slice(0, 4);
-    scenes.push({ kind: 'stats', title: 'What you are looking at', narration: `The codebase is about ${fmtNum(a.totals.loc)} lines of code across ${plural(a.totals.codeFiles, 'source file')}. ${main ? `${main.lang} makes up ${Math.round(main.share * 100)} percent of it` : ''}${langs.length > 1 ? `, with ${listJoin(langs.slice(1).map((l) => l.lang))} alongside` : ''}.`, data: { totals: a.totals, languages: langs, git: a.git } });
-    if (mods.length) {
-      scenes.push({ kind: 'arch', title: 'The big pieces', narration: `The code splits into ${plural(mods.length, 'main part')}: ${listJoin(mods.slice(0, 5).map((m) => m.name))}${mods.length > 5 ? ', and a few smaller ones' : ''}. ${top && top.fanIn ? `${cap(top.name)} is the part everything else leans on most.` : ''}`, data: { focus: mods.slice(0, 3).map((m) => m.id) } });
+    scenes.push({ kind: 'stats', title: 'The lay of the land', narration: `First, the lay of the land. About ${fmtNum(a.totals.loc)} lines of ${main?.lang || 'code'}, spread over ${a.totals.codeFiles >= 100 ? `about ${fmtNum(a.totals.codeFiles)} files` : plural(a.totals.codeFiles, 'file')}. You won't read all of it, and you don't need to. You need a map.`, data: { totals: a.totals, languages: langs, git: a.git } });
+    if (mods.length >= 2) {
+      const cast = mods.slice(0, 5).map((m) => ({ id: m.id, name: m.name, role: this.role(m), loc: m.loc, hub: m === hub }));
+      const lines = cast.map((c, i) => (c.hub && hub.fanIn ? `${cap(c.name)} is the hub that everything else leans on.` : i === 0 ? `${cap(c.name)}: ${lowerFirst(sentence(c.role))}` : `${cap(c.name)}: ${lowerFirst(sentence(c.role))}`));
+      scenes.push({ kind: 'cast', title: 'Meet the cast', narration: `Meet the cast. ${lines.slice(0, 4).join(' ')}`, data: { members: cast } });
     }
-    if (entry) {
-      const f = this.fileBy.get(entry.path);
-      let mainSym = f?.symbols.find((s) => /^(main|run|start|create_?app|createApp|bootstrap|cli)$/i.test(s.name) && s.end - s.line >= 4);
-      if (!mainSym) mainSym = this.pickSymbols([entry.path], 1)[0] || f?.symbols[0];
-      const ex = mainSym ? this.symbolExcerpt(entry.path, mainSym, 18) : this.excerpt(entry.path, 1, 18);
-      if (ex) {
-        if (!ex.highlights) ex.highlights = [{ from: 0, to: Math.min(3, ex.lines.length - 1), at: 0 }];
-        scenes.push({ kind: 'code', title: 'Where it starts', narration: `A good place to start reading is ${entry.path}. It ${listJoin(entry.why.slice(0, 2))}${mainSym ? `, and ${mainSym.name} is the first thing worth following` : ''}.`, data: ex });
-      }
+    const path = this.modulePath();
+    if (path.length >= 2) {
+      scenes.push({ kind: 'journey', title: `Follow ${this.hero.short}`, narration: `Now follow ${this.hero.phrase}. It enters through ${path[0].name}, ${path.length > 2 ? `passes through ${listJoin(path.slice(1, -1).map((m) => m.name))}, ` : ''}and ends up in ${path[path.length - 1].name}. Every stop on that route has a lesson of its own.`, data: { token: this.hero.label, stops: path.map((m) => ({ label: m.name, sub: `${fmtNum(m.loc)} lines`, path: m.path })) } });
     }
-    const conceptNames = a.concepts.slice(0, 4).map((c) => c.title.toLowerCase());
-    scenes.push({ kind: 'bullets', title: 'Your route through this course', narration: `Next, you will set it up and run it, then tour the architecture${conceptNames.length ? `, and see how ${listJoin(conceptNames.slice(0, 3))} work as moving parts` : ''}. Each lesson links straight to the code it explains.`, data: { items: ['Get it running', 'Tour the architecture', ...a.concepts.slice(0, 3).map((c) => c.title), 'Deep dives into each module'] } });
+    const conceptNames = a.concepts.slice(0, 3).map((c) => c.title.toLowerCase());
+    scenes.push({ kind: 'takeaways', title: 'Your route', narration: `Here's the route. Get it running. Learn the map. ${conceptNames.length ? `Then watch ${listJoin(conceptNames)} work as real machines. ` : ''}Finally, go deep on each part. Let's start.`, data: { items: ['Get it running', 'Learn the map', ...a.concepts.slice(0, 3).map((c) => c.title), 'Go deep, one part at a time'] } });
 
     const quiz = [];
     if (main) quiz.push(this.quizItem(rnd, 'Which language makes up most of this codebase?', main.lang, shuffle(COMMON_LANGS.filter((l) => l !== main.lang), rnd).slice(0, 3), `${main.lang} accounts for about ${Math.round(main.share * 100)}% of the source lines.`));
-    if (entry) quiz.push(this.quizItem(rnd, 'Which file is the best place to start reading?', entry.path, shuffle(a.files.filter((f) => !f.test && f.path !== entry.path && f.symbols.length).map((f) => f.path), rnd).slice(0, 3), `${entry.path} ${listJoin(entry.why)}.`));
-    if (top && top.fanIn) quiz.push(this.quizItem(rnd, 'Which part of the code do the other parts depend on most?', top.name, shuffle(mods.filter((m) => m !== top).map((m) => m.name), rnd).slice(0, 3), `${top.name} is imported ${plural(top.fanIn, 'time')} from other parts.`));
-
+    if (a.entries[0]) quiz.push(this.quizItem(rnd, 'Which file is the best place to start reading?', a.entries[0].path, shuffle(a.files.filter((f) => !f.test && f.path !== a.entries[0].path && f.symbols.length).map((f) => f.path), rnd).slice(0, 3), `${a.entries[0].path} ${listJoin(a.entries[0].why)}.`));
+    if (hub && hub.fanIn) quiz.push(this.quizItem(rnd, 'Which part do the others depend on most?', hub.name, shuffle(mods.filter((m) => m !== hub).map((m) => m.name), rnd).slice(0, 3), `${hub.name} is imported ${plural(hub.fanIn, 'time')} from other parts.`));
     return this.finalize({
-      id: 'overview', track: 'start', kind: 'overview', title: `What ${a.name} is`, summary: a.description || `A first look at ${a.name}: its size, its main parts and where to start reading.`,
-      objectives: ['Know what the project does', 'Recognize its main parts by name', 'Know which file to open first'],
-      keyPoints: [a.description && truncate(a.description, 160), main && `${main.lang} · ${fmtNum(a.totals.loc)} lines`, entry && `Start reading at ${entry.path}`].filter(Boolean),
-      scenes, quiz: quiz.filter(Boolean), deps: this.deps([a.readme.path, entry?.path, 'package.json', 'pyproject.toml', 'go.mod', 'Cargo.toml'].filter(Boolean)),
+      id: 'overview', track: 'start', kind: 'overview', title: 'The big picture', summary: a.description || `A first look at ${a.name}: its size, its main parts and where to start reading.`,
+      objectives: ['Know what the project does', 'Name its main parts', 'Know which file to open first'],
+      keyPoints: [desc && truncate(desc, 160), main && `${main.lang} · ${fmtNum(a.totals.loc)} lines`, a.entries[0] && `Start reading at ${a.entries[0].path}`].filter(Boolean),
+      scenes, quiz: quiz.filter(Boolean), deps: this.deps([a.readme.path, a.entries[0]?.path, 'package.json', 'pyproject.toml', 'go.mod', 'Cargo.toml'].filter(Boolean)),
     });
   }
 
@@ -174,20 +240,19 @@ export class Planner {
     const steps = a.setup;
     if (!steps.length) return null;
     const scenes = [];
-    scenes.push({ kind: 'title', title: 'Get it running', narration: `Before reading code, get ${a.name} running on your machine. It takes ${plural(steps.length, 'command')}.`, data: { eyebrow: 'Setup', subtitle: `${plural(steps.length, 'step')} from a fresh clone` } });
-    const chunks = [];
-    for (let i = 0; i < steps.length; i += 3) chunks.push(steps.slice(i, i + 3));
-    chunks.forEach((ch, ci) => {
-      scenes.push({ kind: 'terminal', title: ci === 0 ? 'First commands' : 'Then', narration: ch.map((s) => `${cap(s.label.replace(/\.$/, ''))} with ${s.cmd.split('\n')[0]}${s.source && !/README/.test(s.source) ? `, which comes from ${s.source.split(' →')[0]}` : ''}.`).join(' '), data: { steps: ch } });
-    });
+    scenes.push({ kind: 'hook', title: 'Get it running', narration: `Reading code you can't run is like studying a map of a city you've never visited. So before anything else, let's get ${a.name} running. It takes ${plural(steps.length, 'command')}.`, data: { eyebrow: 'Setup', question: `Make it run first.`, hero: `$ ${steps[0].cmd.split('\n')[0]}`, subtitle: `${plural(steps.length, 'command')} from a fresh clone` } });
+    for (let i = 0; i < steps.length; i += 3) {
+      const ch = steps.slice(i, i + 3);
+      const say = ch.map((s, j) => `${i + j === 0 ? 'Start with' : j === ch.length - 1 && i + j === steps.length - 1 ? 'And finally,' : 'Then'} ${s.cmd.split('\n')[0]}${/test/i.test(s.label) ? ', which runs the tests' : /install/i.test(s.label) ? ', which installs what it needs' : /dev|start|run|serve/i.test(s.label + s.cmd) ? ', which starts it up' : ''}.`);
+      scenes.push({ kind: 'terminal', title: i === 0 ? 'In your terminal' : 'Then', narration: say.join(' '), data: { steps: ch } });
+    }
     const manPath = ['package.json', 'pyproject.toml', 'Cargo.toml', 'go.mod', 'pom.xml', 'Makefile', 'Gemfile', 'mix.exs', 'composer.json'].find((p) => this.fileBy.has(p));
     if (manPath) {
       const ls = this.lines(manPath) || [];
-      let start = 1;
       const si = ls.findIndex((l) => /"scripts"|\[project\.scripts\]|\[dependencies\]|^require|^\w[\w-]*:/.test(l));
-      if (si >= 0) start = si + 1;
-      const ex = this.excerpt(manPath, start, start + 15, 16);
-      if (ex) { ex.highlights = [{ from: 0, to: Math.min(4, ex.lines.length - 1), at: 0 }]; scenes.push({ kind: 'code', title: manPath, narration: `Those commands are defined in ${manPath}. When something changes, like a new script or dependency, this is the file to check first.`, data: ex }); }
+      const start = si >= 0 ? si + 1 : 1;
+      const ex = this.excerpt(manPath, start, start + 13, 14);
+      if (ex) { ex.highlights = [{ from: 0, to: Math.min(4, ex.lines.length - 1), at: 0 }]; ex.notes = [{ line: 0, text: 'where the commands come from', at: 0 }]; scenes.push({ kind: 'code', title: manPath, narration: `Where do those commands come from? ${manPath}. When a script or a dependency changes, this is the first file to check.`, data: ex }); }
     }
     const ci = a.files.filter((f) => /^\.github\/workflows\/.+\.ya?ml$/.test(f.path) || /^\.gitlab-ci\.yml$|^\.circleci\//.test(f.path)).map((f) => f.path).sort((x, y) => (/test|ci|build|check/i.test(posix.basename(y)) ? 1 : 0) - (/test|ci|build|check/i.test(posix.basename(x)) ? 1 : 0));
     const env = a.files.filter((f) => !f.test && /(^|\/)\.env(\.example|\.sample|\.template)?$|config\.(example|sample)/.test(f.path)).map((f) => f.path);
@@ -196,15 +261,14 @@ export class Planner {
     const items = [];
     if (testDirs.length) items.push(`Tests live in ${listJoin(testDirs.map((d) => d + '/'))}`);
     else if (colocated) items.push('Tests sit right next to the code they test');
-    if (ci.length) items.push(`CI runs ${posix.basename(ci[0])}${ci.length > 1 ? ` and ${ci.length - 1} more workflows` : ''}`);
-    if (env.length) items.push(`Copy ${env[0]} to set local config`);
-    if (a.manifest.kinds.includes('docker')) items.push('A Dockerfile is available for a containerized run');
-    if (items.length) scenes.push({ kind: 'bullets', title: 'Good to know', narration: items.map(sentence).join(' '), data: { items } });
+    if (ci.length) items.push(`CI runs ${posix.basename(ci[0])}${ci.length > 1 ? ` and ${ci.length - 1} more` : ''}`);
+    if (env.length) items.push(`Copy ${env[0]} for local config`);
+    if (a.manifest.kinds.includes('docker')) items.push('There is a Dockerfile if you prefer containers');
+    if (items.length) scenes.push({ kind: 'takeaways', title: 'Good to know', narration: `A few things that will save you time. ${items.map(sentence).join(' ')}`, data: { items } });
     const test = steps.find((s) => /test/i.test(s.label));
     const quiz = [];
     if (test) quiz.push(this.quizItem(rnd, 'Which command runs the tests?', test.cmd.split('\n')[0], steps.filter((s) => s !== test).map((s) => s.cmd.split('\n')[0]).concat(['make check', 'npm run verify']).slice(0, 3), `It comes from ${test.source}.`));
-    const install = steps[0];
-    quiz.push(this.quizItem(rnd, 'What is the first thing to run after cloning?', install.cmd.split('\n')[0], steps.slice(1).map((s) => s.cmd.split('\n')[0]).concat(['git submodule update', './configure']).slice(0, 3), `${install.label} before anything else.`));
+    quiz.push(this.quizItem(rnd, 'What do you run first after cloning?', steps[0].cmd.split('\n')[0], steps.slice(1).map((s) => s.cmd.split('\n')[0]).concat(['git submodule update', './configure']).slice(0, 3), `${steps[0].label} before anything else.`));
     if (ci.length) quiz.push(this.quizItem(rnd, 'Where do the CI checks live?', posix.dirname(ci[0]) + '/', ['scripts/', 'docs/', '.config/'], `The workflows are in ${posix.dirname(ci[0])}/.`));
     return this.finalize({
       id: 'setup', track: 'start', kind: 'setup', title: 'Get it running', summary: `The commands that take ${a.name} from a fresh clone to a running, tested build.`,
@@ -217,42 +281,36 @@ export class Planner {
   architecture() {
     const a = this.a;
     const rnd = seeded('arch' + a.name);
-    const mods = a.modules.filter((m) => !m.test && m.id !== '__other__');
+    const mods = this.mods();
     if (mods.length < 2) return null;
+    const hub = [...mods].sort((x, y) => y.fanIn - x.fanIn)[0];
+    const leaves = mods.filter((m) => m.fanOut === 0 && m.fanIn > 0).slice(0, 3);
     const scenes = [];
-    scenes.push({ kind: 'title', title: 'The architecture', narration: `Let's map ${a.name}. ${plural(mods.length, 'part')}, how they connect, and what each one is for.`, data: { eyebrow: 'Architecture', subtitle: `${plural(mods.length, 'part')} · ${plural(a.moduleEdges.length, 'connection')}` } });
+    scenes.push({ kind: 'hook', title: 'The map', narration: `${cap(plural(mods.length, 'part'))}. Some matter more than others, and reading them in the wrong order is the fastest way to get lost. Let's draw the map.`, data: { eyebrow: 'Architecture', question: 'Which parts matter, and in what order should you read them?', hero: `${mods.length} parts`, subtitle: `${plural(a.moduleEdges.length, 'connection')} between them` } });
     for (let i = 0; i < Math.min(mods.length, 9); i += 3) {
       const group = mods.slice(i, i + 3);
       const narr = group.map((m) => {
-        const kf0 = m.keyFiles.slice(0, 2);
-        const kf = kf0.map((p) => (kf0.filter((q) => posix.basename(q) === posix.basename(p)).length > 1 ? p.split('/').slice(-2).join('/') : posix.basename(p)));
         const outs = a.moduleEdges.filter((e) => e.from === m.id).map((e) => this.modBy.get(e.to)?.name).filter(Boolean).slice(0, 2);
-        const sym = this.pickSymbols(m.keyFiles.slice(0, 3), 1)[0];
-        let s = `${cap(m.name)} holds ${fmtNum(m.loc)} lines${m.single ? '' : kf.length ? `, mostly in ${listJoin(kf)}` : ''}.`;
-        if (sym?.doc) s += ` Look for ${sym.name}: ${sentence(shortDoc(sym.doc)).replace(/^[A-Z]/, (x) => x.toLowerCase())}`;
-        if (outs.length) s += ` It relies on ${listJoin(outs)}.`;
-        return s;
+        return `${cap(m.name)}${m === hub && hub.fanIn ? ', the hub,' : ''} ${lowerFirst(this.role(m)).replace(/\.$/, '')}.${outs.length ? ` It leans on ${listJoin(outs)}.` : ''}`;
       }).join(' ');
-      scenes.push({ kind: 'arch', title: group.map((m) => m.name).join(', '), narration: narr, data: { focus: group.map((m) => m.id) } });
+      scenes.push({ kind: 'cast', title: group.map((m) => m.name).join(', '), narration: narr, data: { members: group.map((m) => ({ id: m.id, name: m.name, role: this.role(m), loc: m.loc, hub: m === hub })), map: true } });
     }
-    scenes.push({ kind: 'tree', title: 'On disk', narration: `On disk, ${a.base ? `the main code lives under ${a.base}/` : 'the main code sits at the top level'}. Tests are kept apart from the source, so you can read one without wading through the other.`, data: { root: a.base || '.', files: a.files.filter((f) => !f.test && f.module && f.module !== '__tests__' && (a.base ? f.path.startsWith(a.base + '/') || !f.path.includes('/') : true)).sort((x, y) => y.loc - x.loc).slice(0, 18).map((f) => ({ path: f.path, loc: f.loc, module: f.module })) } });
-    const hub = [...mods].sort((x, y) => y.fanIn - x.fanIn)[0];
-    const leaves = mods.filter((m) => m.fanOut === 0 && m.fanIn > 0).slice(0, 3);
+    scenes.push({ kind: 'arch', title: 'All together', narration: `Zoom out and you can see the shape of it. ${hub?.fanIn ? `Arrows pour into ${hub.name}. ` : ''}${leaves.length ? `${cap(listJoin(leaves.map((l) => l.name)))} sit at the edges and depend on nothing else.` : ''}`, data: { focus: hub ? [hub.id] : [] } });
     const items = [];
-    if (hub?.fanIn) items.push(`${hub.name} is the hub: ${plural(hub.fanIn, 'import')} point at it`);
-    if (leaves.length) items.push(`${listJoin(leaves.map((l) => l.name))} depend on nothing else internal, so they are easy to read first`);
+    if (leaves.length) items.push(`Start with ${listJoin(leaves.map((l) => l.name))}: no internal dependencies`);
+    if (hub?.fanIn) items.push(`Then ${hub.name}, the hub everything uses`);
     const busiest = [...mods].sort((x, y) => y.fanOut - x.fanOut)[0];
-    if (busiest?.fanOut && busiest !== hub) items.push(`${busiest.name} pulls the most pieces together`);
-    if (items.length) scenes.push({ kind: 'bullets', title: 'Reading order', narration: items.map(sentence).join(' '), data: { items } });
+    if (busiest?.fanOut && busiest !== hub) items.push(`Finish with ${busiest.name}, which ties the pieces together`);
+    if (items.length) scenes.push({ kind: 'takeaways', title: 'Reading order', narration: `So here's the reading order. ${items.map(sentence).join(' ')}`, data: { items } });
     const quiz = [];
-    if (hub?.fanIn) quiz.push(this.quizItem(rnd, 'Which part is the hub that most other parts import?', hub.name, mods.filter((m) => m !== hub).map((m) => m.name).slice(0, 3), `${hub.name} has the most incoming imports (${hub.fanIn}).`));
+    if (hub?.fanIn) quiz.push(this.quizItem(rnd, 'Which part is the hub most others import?', hub.name, mods.filter((m) => m !== hub).map((m) => m.name).slice(0, 3), `${hub.name} has the most incoming imports (${hub.fanIn}).`));
     const big = [...mods].sort((x, y) => y.loc - x.loc)[0];
     quiz.push(this.quizItem(rnd, 'Which part has the most code?', big.name, shuffle(mods.filter((m) => m !== big).map((m) => m.name), rnd).slice(0, 3), `${big.name} has about ${fmtNum(big.loc)} lines.`));
-    if (leaves[0]) quiz.push(this.quizItem(rnd, 'Which part is a good one to read first because it depends on nothing else internal?', leaves[0].name, mods.filter((m) => m.fanOut > 0).map((m) => m.name).slice(0, 3), `${leaves[0].name} has no outgoing internal imports.`));
+    if (leaves[0]) quiz.push(this.quizItem(rnd, 'Which part is easiest to read first?', leaves[0].name, mods.filter((m) => m.fanOut > 0).map((m) => m.name).slice(0, 3), `${leaves[0].name} has no outgoing internal imports.`));
     return this.finalize({
-      id: 'architecture', track: 'start', kind: 'architecture', title: 'The architecture', summary: `A map of ${a.name}'s main parts and how they depend on each other.`,
-      objectives: ['Name every main part', 'Know which part is the hub', 'Pick a sensible reading order'],
-      keyPoints: mods.slice(0, 6).map((m) => `${m.name} — ${fmtNum(m.loc)} lines`),
+      id: 'architecture', track: 'start', kind: 'architecture', title: 'The map', summary: `${a.name}'s main parts, how they depend on each other, and the order to read them in.`,
+      objectives: ['Name every main part', 'Know which part is the hub', 'Pick a reading order'],
+      keyPoints: mods.slice(0, 6).map((m) => `${m.name} — ${this.role(m)}`),
       scenes, quiz: quiz.filter(Boolean), deps: this.deps(mods.flatMap((m) => m.keyFiles.slice(0, 3))),
     });
   }
@@ -263,51 +321,50 @@ export class Planner {
     if (!entry) return null;
     const imports = (p) => (this.fileBy.get(p)?.imports || []).filter((x) => !isTestPath(x));
     const chain = [entry.path];
-    const seen = new Set(chain);
     let cur = entry.path;
     for (let d = 0; d < 4; d++) {
-      const next = imports(cur).filter((p) => !seen.has(p)).sort((x, y) => (this.fileBy.get(y).symbols.length + this.fileBy.get(y).fanIn * 2) - (this.fileBy.get(x).symbols.length + this.fileBy.get(x).fanIn * 2))[0];
+      const next = imports(cur).filter((p) => !chain.includes(p)).sort((x, y) => (this.fileBy.get(y).symbols.length + this.fileBy.get(y).fanIn * 2) - (this.fileBy.get(x).symbols.length + this.fileBy.get(x).fanIn * 2))[0];
       if (!next) break;
-      chain.push(next); seen.add(next); cur = next;
+      chain.push(next); cur = next;
     }
     if (chain.length < 2) return null;
     const rnd = seeded('flow' + a.name);
+    const label = (p) => fileLabel(chain, p);
     const scenes = [];
-    scenes.push({ kind: 'title', title: 'Follow the code', narration: `Now let's follow the code. We'll start at ${posix.basename(entry.path)} and step through ${plural(chain.length - 1, 'file')} it calls into.`, data: { eyebrow: 'Walkthrough', subtitle: chain.map((p) => posix.basename(p)).join(' → ') } });
-    const label = (p) => (chain.filter((q) => posix.basename(q) === posix.basename(p)).length > 1 ? p.split('/').slice(-2).join('/') : posix.basename(p));
-    scenes.push({ kind: 'flow', title: 'The path', narration: `Here is the path: ${listJoin(chain.map(label))}. Each step imports the next one, so this is the order the code is wired together.`, data: { nodes: chain.map((p) => ({ path: p, label: label(p), symbols: this.fileBy.get(p).symbols.slice(0, 3).map((s) => s.name) })) } });
+    scenes.push({ kind: 'hook', title: `Follow ${this.hero.short}`, narration: `${this.question} Let's find out by following it, one file at a time.`, data: { eyebrow: 'Walkthrough', question: this.question, hero: this.hero.label, subtitle: chain.map(label).join('  →  ') } });
+    scenes.push({ kind: 'journey', title: 'The route', narration: `Here's the route. ${listJoin(chain.map(label))}. ${chain.length} stops. Each one imports the next, so this is the order the code is wired together.`, data: { token: this.hero.label, stops: chain.map((p) => ({ label: label(p), sub: this.fileBy.get(p).symbols.slice(0, 2).map((s) => s.name).join(', '), path: p })) } });
     chain.forEach((p, i) => {
       const sym = this.pickSymbols([p], 1)[0];
       if (!sym) return;
-      const lead = i === 0 ? `It begins in ${posix.basename(p)} with ${sym.name}.` : `Next, ${posix.basename(chain[i - 1])} hands off to ${posix.basename(p)}, where ${sym.name} does the work.`;
+      const lead = i === 0 ? `First stop, ${label(p)}. This is where ${this.hero.short} begins, in ${sym.name}.` : i === chain.length - 1 ? `Last stop, ${label(p)}, and ${sym.name}.` : `Next, ${this.hero.short} moves on to ${label(p)}, and ${sym.name}.`;
       scenes.push(this.codeScene(sym, lead));
     });
+    scenes.push({ kind: 'takeaways', title: 'The route, recapped', narration: `So that's the journey. From ${label(chain[0])} to ${label(chain[chain.length - 1])}, in ${chain.length} hops. When something breaks, walk this route in the same order.`, data: { items: chain.map(label) } });
     const quiz = [];
-    quiz.push(this.quizItem(rnd, `Which file does ${posix.basename(chain[0])} hand off to first on this path?`, posix.basename(chain[1]), shuffle(a.files.filter((f) => !f.test && !chain.includes(f.path) && f.symbols.length).map((f) => posix.basename(f.path)), rnd).slice(0, 3), `${chain[0]} imports ${chain[1]}.`));
-    const last = chain[chain.length - 1];
-    quiz.push(this.quizItem(rnd, 'Where does this path end up?', posix.basename(last), chain.slice(0, -1).map((p) => posix.basename(p)).concat(['config file']).slice(0, 3), `The deepest file on the path is ${last}.`));
+    quiz.push(this.quizItem(rnd, `Where does ${label(chain[0])} hand off first?`, label(chain[1]), shuffle(a.files.filter((f) => !f.test && !chain.includes(f.path) && f.symbols.length).map((f) => posix.basename(f.path)), rnd).slice(0, 3), `${chain[0]} imports ${chain[1]}.`));
+    quiz.push(this.quizItem(rnd, 'Where does the route end?', label(chain[chain.length - 1]), chain.slice(0, -1).map(label).concat(['a config file']).slice(0, 3), `The deepest file on the route is ${chain[chain.length - 1]}.`));
     return this.finalize({
-      id: 'flow', track: 'start', kind: 'flow', title: 'Follow the code', summary: `Step from ${entry.path} through the files it calls, one hand-off at a time.`,
-      objectives: ['Trace execution from the entry point', 'Recognize the hand-off between files'],
-      keyPoints: chain.map((p) => p), scenes, quiz: quiz.filter(Boolean), deps: this.deps(chain),
+      id: 'flow', track: 'start', kind: 'flow', title: `Follow ${this.hero.short}`, summary: `${this.question} Step from ${entry.path} through the files it calls.`,
+      objectives: ['Trace execution from the entry point', 'Recognize the hand-offs between files'],
+      keyPoints: chain, scenes, quiz: quiz.filter(Boolean), deps: this.deps(chain),
     });
   }
 
   concept(c) {
     const a = this.a;
     const rnd = seeded('concept' + c.id + a.name);
-    const scenes = [];
-    const def = CONCEPTS.find((d) => d.id === c.id);
-    scenes.push({ kind: 'title', title: c.title, narration: `${c.title}: ${c.blurb}. Let's build it as a machine first, then find it in the code.`, data: { eyebrow: 'How it works', subtitle: sentence(c.blurb) } });
+    const story = CONCEPT_STORY[c.id] || { hook: sentence(c.blurb), stakes: '' };
     const paramEntries = Object.entries(c.params).slice(0, 3);
     const paramText = paramEntries.length ? ` In ${a.name}, ${listJoin(paramEntries.map(([k, v]) => `${humanize(k)} is set to ${v}`))}.` : '';
-    scenes.push({ kind: 'figure', title: c.title, narration: FIGURE_NARRATION[c.figure](c) + paramText, data: { figure: c.figure, params: c.params, labels: c.labels, concept: c.id } , dur: 0 });
+    const scenes = [];
+    scenes.push({ kind: 'hook', title: c.title, narration: `${story.hook} ${story.stakes}`, data: { eyebrow: 'How it works', question: story.hook, hero: c.title, subtitle: sentence(c.blurb) } });
+    scenes.push({ kind: 'figure', title: c.title, narration: `Let's build it as a machine. ${FIGURE_NARRATION[c.figure](c)}${paramText}`, data: { figure: c.figure, params: c.params, labels: c.labels, concept: c.id } });
     const syms = c.symbols.slice(0, 2);
-    syms.forEach((s, i) => scenes.push(this.codeScene(s, i === 0 ? `In the code, this mechanism lives in ${posix.basename(s.file)}. Here is ${s.name}.` : `And ${s.name}, in ${posix.basename(s.file)}, is the other half.`)));
-    scenes.push({ kind: 'bullets', title: 'Where to look', narration: `To dig deeper, open ${listJoin(c.files.slice(0, 3).map((p) => posix.basename(p)))}. ${c.labels.length ? `You will see names like ${listJoin(c.labels.slice(0, 3).map((l) => `"${l}"`))} throughout.` : ''}`, data: { items: c.files.slice(0, 4).map((p) => p), labels: c.labels.slice(0, 8) } });
+    syms.forEach((s, i) => scenes.push(this.codeScene(s, i === 0 ? `Now the real thing. In ${posix.basename(s.file)}, the machine is called ${s.name}.` : `And here's the other half, ${s.name}, in ${posix.basename(s.file)}.`)));
+    scenes.push({ kind: 'takeaways', title: 'Where to look', narration: `When you need to change how ${c.title.toLowerCase()} works, start in ${listJoin(c.files.slice(0, 2).map((p) => posix.basename(p)))}. ${c.labels.length ? `Search for names like ${listJoin(c.labels.slice(0, 2).map((l) => `"${l}"`))} to find the rest.` : ''}`, data: { items: c.files.slice(0, 4), labels: c.labels.slice(0, 8) } });
     const quiz = [];
     quiz.push(this.quizItem(rnd, `Which mechanism is ${c.blurb}?`, c.title, shuffle(CONCEPTS.filter((d) => d.id !== c.id).map((d) => d.title), rnd).slice(0, 3), sentence(c.blurb)));
-    quiz.push(this.quizItem(rnd, `Which file is the main home of ${c.title.toLowerCase()} here?`, c.files[0], shuffle(a.files.filter((f) => !f.test && !c.files.includes(f.path) && f.symbols.length).map((f) => f.path), rnd).slice(0, 3), `${c.files[0]} has the strongest signal for this mechanism.`));
+    quiz.push(this.quizItem(rnd, `Where does ${c.title.toLowerCase()} mainly live?`, c.files[0], shuffle(a.files.filter((f) => !f.test && !c.files.includes(f.path) && f.symbols.length).map((f) => f.path), rnd).slice(0, 3), `${c.files[0]} has the strongest signal for this mechanism.`));
     if (paramEntries[0]) {
       const [k, v] = paramEntries[0];
       quiz.push(this.quizItem(rnd, `What is ${k} set to?`, String(v), [v * 2, Math.max(1, Math.round(v / 2)), v + 10, v * 10].map(String), `${k} = ${v} in the source.`));
@@ -315,7 +372,7 @@ export class Planner {
       quiz.push(this.quizItem(rnd, `What does ${syms[0].name} do?`, shortDoc(syms[0].doc), shuffle(a.files.flatMap((f) => f.symbols.filter((s) => s.doc && s.name !== syms[0].name)).map((s) => shortDoc(s.doc)), rnd).slice(0, 3), `From its documentation in ${syms[0].file}.`));
     }
     return this.finalize({
-      id: `concept-${c.id}`, track: 'mechanisms', kind: 'concept', title: c.title, summary: `${sentence(c.blurb)}${paramText}`, figure: c.figure,
+      id: `concept-${c.id}`, track: 'mechanisms', kind: 'concept', title: c.title, summary: `${story.hook}${paramText}`, figure: c.figure,
       objectives: [`Explain ${c.title.toLowerCase()} in your own words`, `Find it in ${listJoin(c.files.slice(0, 2).map((p) => posix.basename(p)))}`],
       keyPoints: [sentence(c.blurb), ...paramEntries.map(([k, v]) => `${k} = ${v}`), ...c.files.slice(0, 2)],
       scenes, quiz: quiz.filter(Boolean), deps: this.deps([...c.files, ...syms.map((s) => s.file)]), concept: { id: c.id, params: c.params, labels: c.labels, confidence: c.confidence },
@@ -325,39 +382,76 @@ export class Planner {
   module(m) {
     const a = this.a;
     const rnd = seeded('mod' + m.id + a.name);
-    const scenes = [];
     const files = m.files.filter((p) => !isTestPath(p));
     const outs = a.moduleEdges.filter((e) => e.from === m.id).map((e) => this.modBy.get(e.to)).filter(Boolean);
     const ins = a.moduleEdges.filter((e) => e.to === m.id).map((e) => this.modBy.get(e.from)).filter((x) => x && !x.test);
-    scenes.push({ kind: 'title', title: m.name, narration: `A closer look at ${m.name}${m.single ? `, a single file` : `, ${plural(files.length, 'file')}`} with about ${fmtNum(m.loc)} lines of ${m.lang || 'code'}.`, data: { eyebrow: 'Deep dive', subtitle: m.path } });
+    const scenes = [];
+    const hookQ = ins.length ? `If ${m.name} disappeared tomorrow, ${listJoin(ins.slice(0, 3).map((x) => x.name))} would break. So what does it actually do?` : `${cap(m.name)} sits at the edge of the system. What is it for?`;
+    scenes.push({ kind: 'hook', title: m.name, narration: `${hookQ} ${m.single ? 'One file' : plural(files.length, 'file')}, about ${fmtNum(m.loc)} lines. Let's open it up.`, data: { eyebrow: 'Deep dive', question: hookQ, hero: m.name, subtitle: m.path } });
     if (!m.single && files.length > 1) {
-      scenes.push({ kind: 'tree', title: `Inside ${m.name}`, narration: `The files that matter most are ${listJoin(m.keyFiles.slice(0, 3).map((p) => posix.basename(p)))}. ${m.keyFiles[0] ? `Start with ${posix.basename(m.keyFiles[0])}: other code depends on it the most.` : ''}`, data: { root: m.path, files: files.map((p) => this.fileBy.get(p)).filter(Boolean).sort((x, y) => y.loc - x.loc).slice(0, 16).map((f) => ({ path: f.path, loc: f.loc, module: m.id, key: m.keyFiles.includes(f.path) })) } });
+      scenes.push({ kind: 'tree', title: `Inside ${m.name}`, narration: `Inside, three files carry most of the weight: ${listJoin(m.keyFiles.slice(0, 3).map((p) => posix.basename(p)))}. ${m.keyFiles[0] ? `Start with ${posix.basename(m.keyFiles[0])}.` : ''}`, data: { root: m.path, files: files.map((p) => this.fileBy.get(p)).filter(Boolean).sort((x, y) => y.loc - x.loc).slice(0, 12).map((f) => ({ path: f.path, loc: f.loc, module: m.id, key: m.keyFiles.includes(f.path) })) } });
     }
     const syms = this.pickSymbols(m.keyFiles.length ? m.keyFiles : files.slice(0, 5), 3);
-    syms.forEach((s, i) => scenes.push(this.codeScene(s, i === 0 ? null : `Next, ${s.name}${s.file !== syms[0].file ? `, in ${posix.basename(s.file)}` : ''}.`)));
+    syms.forEach((s, i) => scenes.push(this.codeScene(s, i === 0 ? `The heart of it is ${s.name}.` : `Next, ${s.name}${s.file !== syms[0].file ? `, over in ${posix.basename(s.file)}` : ''}.`)));
     if (ins.length || outs.length) {
-      scenes.push({ kind: 'deps', title: 'Connections', narration: `${ins.length ? `${cap(listJoin(ins.slice(0, 3).map((x) => x.name)))} call into ${m.name}.` : `Nothing else inside the project imports ${m.name} directly.`} ${outs.length ? `In turn, ${m.name} relies on ${listJoin(outs.slice(0, 3).map((x) => x.name))}.` : `It doesn't depend on any other internal part.`}`, data: { center: m.id, ins: ins.slice(0, 5).map((x) => ({ id: x.id, name: x.name })), outs: outs.slice(0, 5).map((x) => ({ id: x.id, name: x.name })) } });
+      scenes.push({ kind: 'deps', title: 'Who talks to whom', narration: `${ins.length ? `${cap(listJoin(ins.slice(0, 3).map((x) => x.name)))} call in.` : `Nothing inside the project calls in directly.`} ${outs.length ? `${cap(m.name)} reaches out to ${listJoin(outs.slice(0, 3).map((x) => x.name))}.` : `And it depends on nothing else internal, which makes it easy to test.`}`, data: { center: m.id, ins: ins.slice(0, 5).map((x) => ({ id: x.id, name: x.name })), outs: outs.slice(0, 5).map((x) => ({ id: x.id, name: x.name })) } });
     }
+    scenes.push({ kind: 'takeaways', title: `${m.name} in one breath`, narration: `${cap(m.name)} in one breath: ${lowerFirst(this.role(m)).replace(/\.$/, '')}.${syms[0] ? ` Remember ${syms[0].name}.` : ''}`, data: { items: [this.role(m), ...syms.map((s) => s.name)].slice(0, 4) } });
     const quiz = [];
-    if (syms[0]) {
-      const other = a.files.filter((f) => !m.files.includes(f.path) && !f.test && f.symbols.length).map((f) => posix.basename(f.path));
-      quiz.push(this.quizItem(rnd, `Which file defines ${syms[0].name}?`, posix.basename(syms[0].file), shuffle(other, rnd).slice(0, 3), `${syms[0].name} is at ${syms[0].file}:${syms[0].line}.`));
-    }
+    if (syms[0]) quiz.push(this.quizItem(rnd, `Which file defines ${syms[0].name}?`, posix.basename(syms[0].file), shuffle(a.files.filter((f) => !m.files.includes(f.path) && !f.test && f.symbols.length).map((f) => posix.basename(f.path)), rnd).slice(0, 3), `${syms[0].name} is at ${syms[0].file}:${syms[0].line}.`));
     const withDoc = syms.find((s) => s.doc);
     if (withDoc) quiz.push(this.quizItem(rnd, `What does ${withDoc.name} do?`, shortDoc(withDoc.doc), shuffle(a.files.flatMap((f) => f.symbols.filter((s) => s.doc && s.name !== withDoc.name).map((s) => shortDoc(s.doc))), rnd).slice(0, 3), `From the doc comment in ${posix.basename(withDoc.file)}.`));
     if (outs[0]) quiz.push(this.quizItem(rnd, `Which part does ${m.name} rely on?`, outs[0].name, a.modules.filter((x) => x.id !== m.id && !outs.includes(x) && !x.test).map((x) => x.name).slice(0, 3), `${m.name} imports from ${outs[0].name}.`));
-    else if (ins[0]) quiz.push(this.quizItem(rnd, `Which part calls into ${m.name}?`, ins[0].name, a.modules.filter((x) => x.id !== m.id && !ins.includes(x) && !x.test).map((x) => x.name).slice(0, 3), `${ins[0].name} imports ${m.name}.`));
     return this.finalize({
-      id: `module-${m.id.replace(/[^\w]+/g, '-').replace(/^-|-$/g, '') || 'root'}`, track: 'modules', kind: 'module', title: m.name, summary: `${m.single ? 'One file' : plural(files.length, 'file')}, ${fmtNum(m.loc)} lines of ${m.lang || 'code'}${outs.length ? `. Relies on ${listJoin(outs.slice(0, 3).map((x) => x.name))}` : ''}.`,
-      objectives: [`Know what ${m.name} is responsible for`, `Read its key ${syms.length === 1 ? 'function' : 'functions'}`],
-      keyPoints: [...syms.map((s) => `${s.name} — ${s.doc ? shortDoc(s.doc) : `${s.kind} in ${posix.basename(s.file)}`}`)],
+      id: `module-${m.id.replace(/[^\w]+/g, '-').replace(/^-|-$/g, '') || 'root'}`, track: 'modules', kind: 'module', title: m.name, summary: `${this.role(m)}. ${m.single ? 'One file' : plural(files.length, 'file')}, ${fmtNum(m.loc)} lines.`,
+      objectives: [`Know what ${m.name} is responsible for`, `Read its key functions`],
+      keyPoints: syms.map((s) => `${s.name} — ${s.doc ? shortDoc(s.doc) : `${s.kind} in ${posix.basename(s.file)}`}`),
       scenes, quiz: quiz.filter(Boolean), deps: this.deps([...m.keyFiles, ...syms.map((s) => s.file)]), module: m.id,
     });
   }
 
-  plan() {
+  topic(t) {
     const a = this.a;
-    const lessons = [];
+    const stem1 = (w) => (w.length > 4 ? w.replace(/(ations?|ings?|ed|er|es|s)$/, '') : w);
+    const stem = (w) => stem1(stem1(w)).slice(0, 7) || w;
+    const q = [...new Set(tokenize(`${t.title} ${t.query || ''}`).filter((w) => !/^(how|what|why|where|when|are|is|the|work|works|does|do|used|use|lesson|about)$/.test(w)).map(stem))];
+    if (!q.length) return null;
+    const hit = (text) => { const ts = new Set(tokenize(text).map(stem)); return q.filter((w) => ts.has(w)).length; };
+    const scored = [];
+    const symHits = [];
+    for (const f of a.files) {
+      if (f.test) continue;
+      let s = hit(f.path) * 4;
+      let best = 0;
+      for (const sym of f.symbols) {
+        const sc = hit(sym.name) * 3 + Math.min(2, hit(sym.doc || ''));
+        if (sc > 0) { symHits.push({ ...sym, file: f.path, sc: sc + hit(f.path) + ((sym.end || sym.line) - sym.line >= 15 ? 0.5 : 0) }); best = Math.max(best, sc); }
+        s += sc > 0 ? 0.5 : 0;
+      }
+      s += best * 2;
+      if (s > 0) scored.push({ path: f.path, s });
+    }
+    scored.sort((x, y) => y.s - x.s);
+    const files = scored.slice(0, 5).map((x) => x.path);
+    if (!files.length) return null;
+    symHits.sort((x, y) => y.sc - x.sc || (x.file + x.name).localeCompare(y.file + y.name));
+    const seen = new Set();
+    let syms = symHits.filter((x) => (x.end || x.line) - x.line >= 3 && !/^(var|const|let|field|property|variable|attr)/.test(x.kind || '') && !seen.has(x.name) && seen.add(x.name)).slice(0, 3);
+    if (!syms.length) syms = this.pickSymbols(files, 3);
+    const scenes = [];
+    scenes.push({ kind: 'hook', title: t.title, narration: `You asked about ${t.title.toLowerCase()}. Here's where it lives in ${a.name}, and how it works.`, data: { eyebrow: 'Your topic', question: t.title, hero: t.title, subtitle: files.slice(0, 3).map((p) => posix.basename(p)).join(' · ') } });
+    syms.forEach((s, i) => scenes.push(this.codeScene(s, i === 0 ? `It starts with ${s.name}, in ${posix.basename(s.file)}.` : `Then ${s.name}.`)));
+    scenes.push({ kind: 'takeaways', title: 'Where to look', narration: `To go further on ${t.title.toLowerCase()}, open ${listJoin(files.slice(0, 3).map((p) => posix.basename(p)))}.`, data: { items: files } });
+    return this.finalize({
+      id: `topic-${slug(t.title)}`, track: 'custom', kind: 'topic', title: t.title, summary: `A lesson you asked for: ${t.title}.`,
+      objectives: [`Find ${t.title.toLowerCase()} in the code`], keyPoints: files, scenes, quiz: [], deps: this.deps([...files, ...syms.map((s) => s.file)]),
+    });
+  }
+
+  plan({ includeSkipped = false } = {}) {
+    const a = this.a;
+    const cur = this.cur;
+    let lessons = [];
     const push = (l) => { if (l && l.scenes.length >= 2) lessons.push(l); };
     push(this.overview());
     push(this.setup());
@@ -366,39 +460,56 @@ export class Planner {
     for (const c of a.concepts) push(this.concept(c));
     const mods = a.modules.filter((m) => !m.test && m.id !== '__other__' && m.id !== '*' && m.loc >= 40).slice(0, 8);
     for (const m of mods) push(this.module(m));
+    for (const t of cur.custom || []) push(this.topic(t));
+    const o = cur.lessons || {};
+    for (const l of lessons) {
+      const ov = o[l.id];
+      if (ov?.title) l.title = ov.title;
+      if (ov?.note) l.note = ov.note;
+    }
+    if (includeSkipped) for (const l of lessons) l.skipped = !!o[l.id]?.skip;
+    else lessons = lessons.filter((l) => !o[l.id]?.skip);
+    const trackOrder = ['start', 'mechanisms', 'modules', 'custom'];
+    lessons.sort((x, y) => trackOrder.indexOf(x.track) - trackOrder.indexOf(y.track) || (o[x.id]?.order ?? 999) - (o[y.id]?.order ?? 999));
     const tracks = [
       { id: 'start', title: 'Day one', description: 'What it is, how to run it, and how it fits together.' },
       { id: 'mechanisms', title: 'How it works', description: 'The mechanisms inside, built as working machines.' },
       { id: 'modules', title: 'Deep dives', description: 'One part at a time, down to the functions.' },
+      { id: 'custom', title: 'Your topics', description: 'Lessons you asked for.' },
     ].map((t) => ({ ...t, lessons: lessons.filter((l) => l.track === t.id).map((l) => l.id) })).filter((t) => t.lessons.length);
-    return { tracks, lessons };
+    const order = tracks.flatMap((t) => t.lessons);
+    order.forEach((id, i) => {
+      const l = lessons.find((x) => x.id === id);
+      const next = lessons.find((x) => x.id === order.slice(i + 1).find((nid) => !lessons.find((y) => y.id === nid)?.skipped));
+      l.next = next ? { id: next.id, title: next.title } : null;
+    });
+    return { tracks, lessons, hero: this.hero, question: this.question, archetype: this.arch };
   }
 
-  replan(id) {
-    if (id === 'overview') return this.overview();
-    if (id === 'setup') return this.setup();
-    if (id === 'architecture') return this.architecture();
-    if (id === 'flow') return this.flow();
-    if (id.startsWith('concept-')) { const c = this.a.concepts.find((x) => `concept-${x.id}` === id); return c ? this.concept(c) : null; }
-    if (id.startsWith('module-')) { const m = this.a.modules.find((x) => `module-${x.id.replace(/[^\w]+/g, '-').replace(/^-|-$/g, '') || 'root'}` === id); return m ? this.module(m) : null; }
-    return null;
+  /** Everything the planner could make, before the curriculum's choices, for the TUI review. */
+  candidates() {
+    const saved = this.cur;
+    this.cur = { ...saved, lessons: {} };
+    const p = this.plan();
+    this.cur = saved;
+    return p;
   }
 }
 
 export const FIGURE_NARRATION = {
-  router: (c) => `Picture a rail yard. Every request rolls in on the same track, and the router reads its path and method, then throws the switch that sends it to exactly one handler.${c.labels.length ? ` Routes here look like ${listJoin(c.labels.filter((l) => l.startsWith('/')).slice(0, 2).map((l) => `"${l}"`)) || `"${c.labels[0]}"`}.` : ''}`,
-  pipeline: (c) => `Think of an assembly line. A request moves through a row of stations, and each one can inspect it, change it, or stop it, then pass it on with next. The response travels back through the same stations in reverse.`,
-  cache: () => `Think of a shelf next to a slow warehouse. When a request comes in, we check the shelf first. A hit is answered instantly. A miss goes to the warehouse, and the result is placed on the shelf for next time. When the shelf is full, the oldest item is pushed off.`,
-  queue: () => `Picture a conveyor belt. Producers drop jobs on one end, and workers take them off the other, one at a time, at their own pace. If work arrives faster than it is processed, the belt fills up instead of anything breaking.`,
-  ratelimit: () => `Picture a bucket of tokens. Every request takes one token. Tokens drip back in at a steady rate. When a burst empties the bucket, extra requests are turned away until it refills.`,
-  pool: () => `Picture a rack of plugs. Opening a connection is expensive, so a fixed number stay open. A request borrows a plug, uses it, and hands it back. When every plug is busy, the next request waits its turn.`,
-  pubsub: () => `Picture a radio tower. One part of the code broadcasts an event by name, and every listener tuned to that name reacts. The sender never needs to know who is listening.`,
-  retry: () => `Picture someone knocking on a door. If nobody answers, they wait and knock again, and each wait is longer than the last. After a set number of tries, they give up and report the failure.`,
-  statemachine: (c) => `Picture a board game. The system is always on exactly one square, and only certain moves take it to the next one.${c.labels.length ? ` Here the moves have names like ${listJoin(c.labels.slice(0, 3).map((l) => `"${l}"`))}.` : ''}`,
-  parser: () => `Picture a sorting machine. Raw text goes in one end, gets chopped into tokens, and the tokens are fitted together into a tree. Everything after this stage works with the tree, not the text.`,
-  auth: () => `Picture a gate with a guard. Each request shows a credential, the guard checks it, and only then does the gate open. A missing or bad credential is turned back before any real work happens.`,
-  storage: (c) => `Picture a filing cabinet. Each drawer is a table or collection, each folder a record. Code asks for a folder by its key, or files a new one away.${c.labels.length ? ` The drawers here include ${listJoin(c.labels.slice(0, 3))}.` : ''}`,
-  scheduler: () => `Picture a clock face with pins on it. As the hand sweeps past each pin, the job attached to it fires. Nothing calls these jobs; time does.`,
-  cli: (c) => `Picture a switchboard. What you type is split into a command and its flags, and the switchboard connects it to the function that handles it.${c.labels.length ? ` Commands here include ${listJoin(c.labels.filter((l) => !l.startsWith('-')).slice(0, 3).map((l) => `"${l}"`)) || listJoin(c.labels.slice(0, 2))}.` : ''}`,
-  concurrency: () => `Picture several lanes on a track. Work runs side by side in separate lanes, and where lanes share something, a gate lets only one through at a time so nothing gets corrupted.`,
+  router: (c) => `Picture a rail yard. Every request rolls in on the same track. The router reads where it's headed, throws one switch, and sends it to exactly one handler.${c.labels.filter((l) => l.startsWith('/')).length ? ` Here, the tracks have names like ${listJoin(c.labels.filter((l) => l.startsWith('/')).slice(0, 2).map((l) => `"${l}"`))}.` : ''}`,
+  pipeline: () => `Picture an assembly line. A request passes station after station. Each one can inspect it, change it, or stop it cold. Then the response rides back through the same stations, in reverse.`,
+  cache: () => `Picture a small shelf next to a slow warehouse. A request checks the shelf first. A hit comes back instantly. A miss makes the long trip to the warehouse, and the answer goes on the shelf for next time. When the shelf is full, the oldest item falls off.`,
+  queue: () => `Picture a conveyor belt. Jobs drop on one end. Workers pick them off the other, one at a time, at their own pace. When work arrives faster than it's done, the belt just gets longer. Nothing breaks.`,
+  ratelimit: () => `Picture a bucket of tokens. Every request spends one. Tokens drip back in at a steady rate. When a burst drains the bucket, the extra requests are turned away until it refills.`,
+  pool: () => `Picture a rack of plugs. A few connections stay open. A request borrows one, uses it, and puts it back. When every plug is taken, the next request waits its turn.`,
+  pubsub: () => `Picture a radio tower. One part of the code broadcasts an event by name. Everyone tuned to that name reacts. The sender never knows who was listening.`,
+  retry: () => `Picture someone knocking on a door. No answer? Wait, and knock again. Each wait is longer than the last. After enough tries, give up and report the failure.`,
+  statemachine: (c) => `Picture a board game. You're always on exactly one square, and only certain moves are legal.${c.labels.length ? ` Here the moves are called ${listJoin(c.labels.slice(0, 3).map((l) => `"${l}"`))}.` : ''}`,
+  parser: () => `Picture a sorting machine. Raw text goes in. It's chopped into tokens, and the tokens snap together into a tree. From here on, the code works with the tree, not the text.`,
+  auth: () => `Picture a gate with a guard. Every request shows a credential. Good ones walk through. Missing or bad ones are turned back, before any real work happens.`,
+  storage: (c) => `Picture a filing cabinet. Each drawer is a table, each folder a record. Code asks for a folder by its key, or files a new one away.${c.labels.length ? ` The drawers here are labeled ${listJoin(c.labels.slice(0, 3))}.` : ''}`,
+  scheduler: () => `Picture a clock face with pins in it. As the hand sweeps past a pin, its job fires. Nobody calls these jobs. Time does.`,
+  cli: (c) => `Picture a switchboard. What you type is split into a command and its flags, and the switchboard patches it through to the right function.${c.labels.filter((l) => !l.startsWith('-')).length ? ` Commands here include ${listJoin(c.labels.filter((l) => !l.startsWith('-')).slice(0, 3).map((l) => `"${l}"`))}.` : ''}`,
+  concurrency: () => `Picture lanes on a track. Work runs side by side. But where the lanes share something, a gate lets only one through at a time, so nothing gets corrupted.`,
 };

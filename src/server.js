@@ -1,5 +1,5 @@
 import { createServer } from 'node:http';
-import { readFileSync, existsSync, statSync } from 'node:fs';
+import { readFileSync, existsSync, statSync, createReadStream } from 'node:fs';
 import { join, extname, normalize, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { execFileSync } from 'node:child_process';
@@ -95,6 +95,23 @@ export function startServer({ port = 4317, host = '127.0.0.1', onListen } = {}) 
           const full = normalize(join(p.root, fp));
           if (!meta || !full.startsWith(normalize(p.root))) return send(res, 404, { error: 'That file is not part of the indexed repo.' });
           return send(res, 200, { ...meta, text: readFileSync(full, 'utf8') });
+        }
+        if (sub.startsWith('/audio/')) {
+          const name = sub.slice(7);
+          if (!/^[a-f0-9]{16}\.(m4a|wav)$/.test(name)) return send(res, 404, { error: 'No such audio' });
+          const fp = join(loreDir(p.root), 'audio', name);
+          if (!existsSync(fp)) return send(res, 404, { error: 'No such audio' });
+          const size = statSync(fp).size;
+          const type = name.endsWith('.m4a') ? 'audio/mp4' : 'audio/wav';
+          const range = req.headers.range && req.headers.range.match(/bytes=(\d*)-(\d*)/);
+          if (range) {
+            const start = range[1] ? Number(range[1]) : 0;
+            const end = range[2] ? Math.min(Number(range[2]), size - 1) : size - 1;
+            res.writeHead(206, { 'content-type': type, 'content-range': `bytes ${start}-${end}/${size}`, 'accept-ranges': 'bytes', 'content-length': end - start + 1, 'cache-control': 'max-age=31536000, immutable' });
+            return createReadStream(fp, { start, end }).pipe(res);
+          }
+          res.writeHead(200, { 'content-type': type, 'content-length': size, 'accept-ranges': 'bytes', 'cache-control': 'max-age=31536000, immutable' });
+          return createReadStream(fp).pipe(res);
         }
         if (sub === '/ask' && req.method === 'POST') {
           const { question, history = [] } = await readBody(req);
