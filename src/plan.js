@@ -24,7 +24,9 @@ function fmtNum(n) {
 // A scene's fingerprint covers what the viewer sees and hears about, at the precision it's shown.
 // Counts are rounded to two significant figures and commit metadata is ignored, so adding one
 // line somewhere doesn't re-voice the "lay of the land" scene. Visuals still render from fresh data.
-const VOLATILE = new Set(['head', 'short', 'sha', 'subject', 'date', 'author', 'at', 'updatedAt']);
+// start/end are where an excerpt sits in its file: shown in the gutter, refreshed from fresh data, never narrated.
+// Without this, adding a line at the top of a file would re-voice every scene that shows code further down.
+const VOLATILE = new Set(['head', 'short', 'sha', 'subject', 'date', 'author', 'at', 'updatedAt', 'start', 'end']);
 const COUNTS = /^(loc|lines|files|codeFiles|symbols|bytes|commits|size|fanIn|fanOut|count)$/;
 const round2 = (n) => { if (!Number.isFinite(n) || Math.abs(n) < 100) return n; const p = Math.pow(10, Math.floor(Math.log10(Math.abs(n))) - 1); return Math.round(n / p) * p; };
 function stable(v, k) {
