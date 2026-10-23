@@ -1,0 +1,1 @@
+Clone any repo, run `lore`, and it turns the codebase into narrated lessons you direct in plain words ("skip deep dives, add a lesson on how blueprints are registered"). When the code changes, only the scenes that show it re-render: one edit to Flask, 1 of 52 scenes redone. All local: your models, your voices, your machine.
