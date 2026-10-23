@@ -1,0 +1,21 @@
+{
+  "name": "lore-onboard",
+  "version": "0.1.0",
+  "description": "Point it at any repo. Get an onboarding course: narrated lesson videos, interactive mechanism figures, code tours, quizzes and Q&A that update as the code changes. Fully local.",
+  "type": "module",
+  "bin": {
+    "lore": "bin/lore.js"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "test": "node test/smoke.js"
+  },
+  "license": "MIT",
+  "files": [
+    "bin",
+    "src",
+    "web"
+  ]
+}
