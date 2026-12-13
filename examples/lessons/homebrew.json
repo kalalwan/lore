@@ -1,0 +1,84 @@
+{
+  "version": 1,
+  "title": "Homebrew and the two-part shopping list",
+  "lessons": [
+    {
+      "motif": "parcel",
+      "id": "shopping-list",
+      "title": "One order. Why two receipts?",
+      "intro": "You need a drawing app and a tool to shrink pictures. Both are new to your computer. Homebrew can show you what it would install. Why might that preview look like two receipts?",
+      "rule": "Homebrew sorts the order by how each item is packaged. Here the app goes on one list and the tool on another. A dry run means you see the plan without installing the items.",
+      "change": "End a dry run with one combined count of the new items you requested, separate from anything else they need.",
+      "guard": "Test an app alone and an app with a tool. Count one and two respectively, even when the first list has the same app. Install neither during preview.",
+      "proof": [
+        {
+          "file": "Library/Homebrew/cmd/install.rb",
+          "anchor": "packages_by_type = named.to_formulae_and_casks",
+          "why": "One order is split into two groups by package type.",
+          "line": 207
+        },
+        {
+          "file": "Library/Homebrew/cmd/install.rb",
+          "anchor": "Install.print_dry_run_casks(casks,",
+          "why": "The app group gets its own preview.",
+          "line": 226
+        },
+        {
+          "file": "Library/Homebrew/cmd/install.rb",
+          "anchor": "return if formulae.empty?",
+          "why": "After showing the app list, Homebrew can stop here only if the other list is empty.",
+          "line": 229
+        },
+        {
+          "file": "Library/Homebrew/install.rb",
+          "anchor": "groups = formula_installers.reject(&:only_deps?).group_by",
+          "why": "The tool preview groups the planned actions and returns before the installation loop.",
+          "line": 364
+        }
+      ],
+      "demo": {
+        "kind": "pipeline",
+        "labels": [
+          "Order",
+          "App list",
+          "Tool list",
+          "New installs"
+        ],
+        "cases": [
+          {
+            "label": "Preview an app",
+            "values": [
+              "Drawing app",
+              "Drawing app",
+              "Skipped",
+              "Zero"
+            ],
+            "reason": "Homebrew shows the drawing app and can stop there. Nothing else was ordered.",
+            "predict": "For the drawing app alone, how many items get installed when you ask for a preview?"
+          },
+          {
+            "label": "Add a tool",
+            "values": [
+              "App and tool",
+              "Drawing app",
+              "Image shrinker",
+              "Zero"
+            ],
+            "reason": "The first receipt looks just the same. Now there’s a second list to show. Seeing both items in the plan still leaves you with zero new installs.",
+            "predict": "The order now includes a tool. Can Homebrew stop after showing the drawing app?"
+          }
+        ]
+      },
+      "quiz": {
+        "question": "You preview a new tool and then a new app in one order, tool first. Which list will you see first?",
+        "options": [
+          "The app list",
+          "The tool list",
+          "Only the tool list"
+        ],
+        "answer": 0,
+        "explain": "Homebrew sorts the order before it shows either group. The app preview comes first even when the tool was the first thing you asked for."
+      }
+    }
+  ]
+}

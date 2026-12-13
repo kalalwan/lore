@@ -2,10 +2,13 @@
 // scope (this file or a resolved import). Never run the repository.
 const bareCall = /(?<![.\w$])([a-zA-Z_$][\w$]*)\s*\(/g;
 
+// Build tools and diagnostics can be large, deeply connected subprojects.
+export const auxiliary = path => /(^|\/)(?:rubocops?|lint|eslint|fixtures?|examples?|benchmarks?|debughelpers|diagnostics?|help|Makefile|__tests__)(?:[./]|$)/i.test(path);
+
 function callGraph(a) {
   const defs = new Map();
   for (const f of a.files) {
-    if (f.test || !f.symbols.length || !a._texts.has(f.path)) continue;
+    if (f.test || auxiliary(f.path) || !f.symbols.length || !a._texts.has(f.path)) continue;
     const lines = a._texts.get(f.path).split('\n');
     const nodes = f.symbols.filter(s => s.kind === 'function' && !/^(_*test|describe|it$)/.test(s.name))
       .map(s => ({ ...s, end: /=>\s*[^{].*;\s*$/.test(s.sig) && !/=>\s*\{/.test(s.sig) ? s.line : s.end, file: f.path, lines, edges: [] }));
@@ -35,7 +38,7 @@ function callGraph(a) {
     for (const n of locals) {
       for (let i = n.line; i <= Math.min(n.end, n.line + 350); i++) owners.set(i, n);
     }
-    let comment = false, template = false;
+    let comment = false, template = false, triple = '';
     const lines = locals[0].lines;
     for (let i = 0; i < lines.length; i++) {
       const n = owners.get(i + 1);
@@ -44,12 +47,16 @@ function callGraph(a) {
       let clean = '', quote = '';
       for (let j = 0; j < line.length; j++) {
         const ch = line[j], pair = line.slice(j, j + 2);
+        if (triple) { if (line.startsWith(triple,j)) { triple=''; j+=2; } continue; }
         if (comment) { if (pair === '*/') { comment = false; j++; } continue; }
         if (template || quote) {
           if (ch === '\\') j++;
           else if (template && ch === '`') template = false;
           else if (ch === quote) quote = '';
           continue;
+        }
+        if (f.family === 'py' && (ch === '"' || ch === "'") && line.startsWith(ch.repeat(3),j)) {
+          triple=ch.repeat(3);j+=2;continue;
         }
         if (pair === '//' || ch === '#') break;
         if (pair === '/*') { comment = true; j++; }
@@ -77,7 +84,8 @@ export function readingPaths(a) {
   const roots = nodes.filter(n => n.edges.length).sort((x,y) => priority(y) - priority(x));
   function priority(n) {
     const rank = entries.indexOf(n.file);
-    return (rank < 0 ? 0 : 20 - rank * 3) + (n.name === 'main' ? 20 : n.exported ? 3 : 0) + Math.min(n.edges.length, 5);
+    const support = /exception|traceback|dotenv|indent|debug|diagnostic|usage|^cmdNames/i.test(n.name);
+    return (support ? -28 : 0) + (rank < 0 ? 0 : 20 - rank * 3) + (n.name === 'main' ? 20 : n.exported ? 3 : 0) + Math.min(n.edges.length, 5);
   }
   const paths = [];
   for (const root of roots.slice(0, 180)) {

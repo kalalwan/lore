@@ -1,0 +1,75 @@
+{
+  "version": 1,
+  "title": "nvm and the note in the nearest folder",
+  "lessons": [
+    {
+      "motif": "folder",
+      "id": "nearest-note",
+      "title": "Why did the older version win?",
+      "intro": "Your computer has three versions of Node, the program that runs your app. Your team left notes in nested folders. Ask nvm to choose for you. Which note counts?",
+      "rule": "Each note is a tiny file called .nvmrc. When you ask nvm to switch without naming a version, it looks here, then one folder up at a time. The first note ends the search.",
+      "change": "Show the folder that supplied the version in a short message when nvm switches.",
+      "guard": "Test with an older version nearby and a newer one farther away. Remove the nearer note and check that the next switch finds the farther one.",
+      "proof": [
+        {
+          "file": "nvm.sh",
+          "anchor": "PROVIDED_VERSION=\"${NVM_RC_VERSION}\"",
+          "why": "The switch command looks for a note when you leave out the version.",
+          "line": 3635
+        },
+        {
+          "file": "nvm.sh",
+          "anchor": "dir=\"$(nvm_find_up '.nvmrc')\"",
+          "why": "The search looks for a specifically named file.",
+          "line": 464
+        },
+        {
+          "file": "nvm.sh",
+          "anchor": "[ ! -f \"${path_}/${1-}\" ]",
+          "why": "It climbs another level only while the file is missing.",
+          "line": 456
+        }
+      ],
+      "demo": {
+        "kind": "first",
+        "labels": [
+          "Here",
+          "One level up",
+          "Two levels up"
+        ],
+        "cases": [
+          {
+            "label": "Two notes disagree",
+            "values": [
+              "",
+              "Node 18",
+              "Node 22"
+            ],
+            "reason": "There’s no note here. One level up says 18. The search stops before it ever sees 22.",
+            "predict": "Start in the folder with no note. Is a newer version a good enough reason to keep looking?"
+          },
+          {
+            "label": "Leave a note here",
+            "values": [
+              "Node 20",
+              "Node 18",
+              "Node 22"
+            ],
+            "reason": "Run the same switch again. The new note is right here, so nvm chooses 20 without climbing at all.",
+            "predict": "Leave a note right here. How many other folders does the search have to visit?"
+          }
+        ]
+      },
+      "quiz": {
+        "question": "You step into a new, empty folder inside the folder marked 20. You ask nvm to choose again. Which version wins?",
+        "options": [
+          "Node 18",
+          "Node 22",
+          "Node 20"
+        ],
+        "answer": 2,
+        "explain": "Your starting point moved. One step up now lands on 20, so the other notes stay out of sight."
+      }
+    }
+  ]
+}

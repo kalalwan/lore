@@ -7,7 +7,7 @@ import { c, plural, listJoin, readJSON, writeJSON, ensureDir, LORE_HOME, LoreErr
 import * as ui from '../src/tui.js';
 import { analyze } from '../src/analyze.js';
 import { Planner } from '../src/plan.js';
-import { build, loadCourse, installHook, register, registry } from '../src/pipeline.js';
+import { excludeFromGit, build, loadCourse, installHook, register, registry } from '../src/pipeline.js';
 import { detectProviders, makeClient, CLOUD, listCloudModels } from '../src/llm.js';
 import { getKey, setKey, deleteKey, mask } from '../src/keys.js';
 import { reviewCurriculum, chooseVoice } from '../src/review.js';
@@ -21,7 +21,7 @@ const PREFS = join(LORE_HOME, 'prefs.json');
 const args = process.argv.slice(2);
 const flag = (name) => args.includes(`--${name}`);
 const opt = (name, d) => { const i = args.indexOf(`--${name}`); return i >= 0 && args[i + 1] && !args[i + 1].startsWith('--') ? args[i + 1] : d; };
-const VALUED = new Set(['--experiment', '--model', '--port', '--dir', '--voice', '--style', '--provider', '--out', '--fps', '--size']);
+const VALUED = new Set(['--agent','--import','--check','--focus','--experiment', '--model', '--port', '--dir', '--voice', '--style', '--provider', '--out', '--fps', '--size']);
 const cmd = args.find((a, i) => !a.startsWith('-') && !VALUED.has(args[i - 1])) || '';
 
 function repoRoot(dir) {
@@ -41,6 +41,7 @@ function help() {
   ${c.bold('Usage')}  run ${c.yellow('lore')} inside any repository
 
     ${c.yellow('lore')}                    guided flow: analyze, generate lessons, open the course
+    ${c.yellow('lore direct')}          design a course [--agent codex|claude|manual] [--focus "…"] [--import plan.json | --check plan.json]
     ${c.yellow('lore studio')}          open the visual lab [--dir project] [--experiment results.json] [--out new.html]
     ${c.yellow('lore plan')}               review the curriculum: skip, add, rename, set the audience
     ${c.yellow('lore build')}              generate the course without questions
@@ -262,11 +263,45 @@ async function openLab(root, includeProject = true) {
   const { laboratory } = await import('../src/lab.js');
   const path = resolve(opt('out', join(root, '.lore', 'studio-' + Date.now() + '.html')));
   if (existsSync(path)) throw new LoreError('Choose a new file. The selected output already exists.');
-  const voice = await chooseVoice(readJSON(PREFS, {}), cmd !== 'studio', flag('no-voice') ? 'none' : opt('voice'));
+  const voice = await chooseVoice(readJSON(PREFS, {}), !['studio','direct'].includes(cmd), flag('no-voice') ? 'none' : opt('voice'));
   await laboratory(root, path, includeProject, opt('experiment'), voice.engine==='none' ? null : voice,
     (i,n)=>{ if(!flag('quiet')) console.log('Recording narration '+i+' of '+n); });
   console.log('Open ' + path);
   openBrowser((await import('node:url')).pathToFileURL(path).href);
+}
+
+async function direct(root, interactive=false) {
+  const { author, importPlan } = await import('../src/director.js');
+  if (['import','check','agent','focus'].some(k=>flag(k)&&!opt(k))) throw new LoreError('Supply a value after each option.');
+  if (['import','check','agent'].filter(flag).length>1) throw new LoreError('Choose one of --import, --check or --agent.');
+  let path = opt('import') || opt('check');
+  if (!path) {
+    let agent = opt('agent','manual');
+    if (interactive) agent = await ui.select('Who should design the lessons?', [
+      {value:'codex',label:'Open Codex',hint:'uses the settings of your local CLI'},
+      {value:'claude',label:'Open Claude Code',hint:'uses the settings of your local CLI'},
+      {value:'manual',label:'Write a brief for my existing chat'},
+      {value:'draft',label:'Use .lore/draft.json'},
+    ]);
+    if (agent==='draft' && interactive) path=join(root,'.lore/draft.json');
+    else {
+      excludeFromGit(root);
+      const {draft,prompt}=author(root,agent,opt('focus'));
+      if (agent==='manual') {
+        console.log('In your coding agent, open '+root+' and ask it to do this.\n\n'+prompt+'\n\nThen run lore direct --import '+draft+' from that folder.');
+        return;
+      }
+      path=join(root,draft);
+    }
+  }
+  let plan;
+  try { plan=importPlan(resolve(path),analyze(root),flag('check')); }
+  catch (e) { throw new LoreError(e.message+'\nCheck '+resolve(path)+' and retry. The installed plan is unchanged.'); }
+  console.log(plan.title+' · '+plural(plan.lessons.length,'lesson')+' · '+plan.lessons.flatMap(l=>l.proof).length+' source locations matched');
+  if(flag('check'))return;
+  excludeFromGit(root);
+  console.log('Saved .lore/lessons.json. Run lore build to include these films in the full course.');
+  return openLab(root);
 }
 
 async function guided(root) {
@@ -286,6 +321,7 @@ async function guided(root) {
     const action = await ui.select('What next?', [
       { value: 'open', label: 'Open the course', hint: 'in your browser' },
       { value: 'update', label: behind ? 'Update for the new commits' : 'Check for changes and update', hint: 'only scenes whose code changed are re-rendered' },
+      { value: 'direct', label: 'Design lessons with a coding agent', hint: 'Codex, Claude Code or a saved plan' },
       { value: 'lab', label: 'Open the visual lab', hint: 'experiment with timing and changes in this project' },
       { value: 'review', label: 'Review the curriculum', hint: 'skip, add, rename lessons, set audience and tone' },
       { value: 'voice', label: 'Change the narrator voice', hint: 're-records audio, keeps the script' },
@@ -294,6 +330,7 @@ async function guided(root) {
       { value: 'hook', label: 'Keep lessons fresh after every commit', hint: 'installs a git hook' },
       { value: 'quit', label: 'Quit' },
     ], { initial: behind ? 1 : 0 });
+    if (action === 'direct') return direct(root,true);
     if (action === 'lab') return openLab(root);
     if (action === 'quit') return ui.outro('Bye.');
     if (action === 'hook') { try { installHook(root, SELF); ui.note('Hook installed', ['After each commit or merge, lore re-renders only the scenes whose code changed.']); } catch (e) { ui.warn(e.message); } return ui.outro('Done.'); }
@@ -319,8 +356,10 @@ async function guided(root) {
 
   const start = await ui.select('Where would you like to start?', [
     { value: 'course', label: 'Build a course', hint: 'choose lessons and narration for this project' },
+    { value: 'direct', label: 'Design lessons with a coding agent', hint: 'Codex, Claude Code or a saved plan' },
     { value: 'lab', label: 'Open the visual lab', hint: 'try an experiment and explore this project offline' },
   ]);
+  if (start === 'direct') return direct(root,true);
   if (start === 'lab') return openLab(root);
 
   const sp = ui.spinner('Taking a first look');
@@ -364,6 +403,7 @@ async function main() {
   if (flag('version') || flag('v')) return console.log(`lore ${VERSION}`);
   const prefs = readJSON(PREFS, {});
 
+  if (cmd === 'direct') return direct(root);
   if (cmd === 'studio') return openLab(root, !!opt('dir'));
   if (cmd === 'list') {
     const r = registry().projects;

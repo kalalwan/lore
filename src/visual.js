@@ -1,3 +1,5 @@
+import { auxiliary } from './traces.js';
+import { directedFilm } from '../web/directed.js';
 import { systemFilm, handoffs, ripple } from '../web/models.js';
 import { likes, copies, queue } from '../web/examples.js';
 
@@ -26,8 +28,10 @@ export function projectModel(a,focus) {
   const files=a.files.filter(f=>!f.test && f.family && (f.symbols.length||f.imports.length||f.fanIn));
   const by=new Map(files.map(f=>[f.path,f]));
   const candidates=focus ? files.filter(f=>f.module===focus) : files;
-  const start=(!focus&&a.entries.map(e=>by.get(e.path)).find(f=>f?.imports.length)) ||
-    [...candidates].sort((a,b)=>b.imports.length-a.imports.length)[0] || files[0];
+  const runtime=candidates.filter(f=>!auxiliary(f.path));
+  const rank=f=>Math.min(f.imports.length,24)*3+Math.min(8,f.fanIn||0)+Math.log2(1+f.symbols.length)/3;
+  const start=(!focus && a.entries.map(e=>by.get(e.path)).find(f=>f?.imports.length&&!auxiliary(f.path))) ||
+    [...(runtime.length?runtime:candidates)].sort((a,b)=>rank(b)-rank(a))[0] || files[0];
   const links=(start?.imports||[]).map(k=>by.get(k)).filter(Boolean);
   const score=f=> (['shared tools','settings','access keys'].includes(plainName(f.path))?-10:0)+Math.min(4,f.imports.length);
   const selected=links.sort((x,y)=>score(y)-score(x)).slice(0,3);
@@ -99,7 +103,10 @@ export function journeyLesson(planner,path,id) {
   const steps=pathModel(path),film=handoffs(steps);
   const sources=steps.map(({file,at},i)=>({...planner.excerpt(file,Math.max(1,at-3),at+3),focus:at,symbol:path[i].node.name}));
   const scenes=chapters(film,{type:'path',steps},sources);
-  const quiz=[{q:'How could you check if this path really runs?',options:['Read the names in order','Trace a real example from start to finish','Pick the largest file'],answer:1,explain:'A possible route may depend on choices made while the program runs.'}];
+  const [a,b]=steps;
+  const quiz=[{q:'You changed “'+b.name+'”. What would help you check if “'+a.name+'” is affected?',
+    options:['Check whether the names still match','Try the same input before and after and watch whether it reaches “'+b.name+'”','Count how many files changed'],
+    answer:1,explain:'We found a possible handoff. Check whether your example takes that path, then compare the result.'}];
   return planner.finalize({id,kind:'flow',track:'start',title:'What happens inside “'+steps[0].name+'”?',
     summary:'Follow '+steps.length+' possible steps, from “'+steps[0].name+'” to “'+steps.at(-1).name+'”.',
     objectives:['Understand the handoffs'],keyPoints:steps.map(s=>s.concept+' — '+s.explanation),
@@ -161,4 +168,14 @@ export function impactLesson(planner){
     objectives:['Find places to check after a change'],deps:planner.deps(nodes.map(n=>n.file)),
     keyPoints:nodes.slice(1).map(n=>n.label+' refers to '+nodes[n.parent].label+'.'),
     scenes:chapters(film,model,sources),quiz:[{q:'Which result would tell you whether a change had an effect?',options:['The file got longer','The same example now gives a different answer'],answer:1,explain:'Follow one example all the way to what a person sees.'}]});
+}
+
+export function directedLesson(planner,l) {
+  const model={type:'directed',...l};
+  const film=directedFilm(model);
+  const sources=l.proof.map(({file,line})=>({...planner.excerpt(file,line-2,line+3),focus:line}));
+  return planner.finalize({id:'guided-'+l.id,kind:'flow',track:'start',title:l.title,summary:l.intro,
+    objectives:[l.rule],scenes:chapters(film,model,sources),keyPoints:[l.rule,l.guard],
+    quiz:[{q:l.quiz.question,options:l.quiz.options,answer:l.quiz.answer,explain:l.quiz.explain}],
+    deps:planner.deps(l.proof.map(p=>p.file))});
 }

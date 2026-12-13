@@ -1,0 +1,173 @@
+{
+  "version": 1,
+  "title": "How Jinja picks a design and remembers it",
+  "lessons": [
+    {
+      "motif": "pages",
+      "id": "first-design",
+      "title": "Three menus share a name. Which one gets printed?",
+      "intro": "Your café fills a ready-made menu design with today’s dishes. There’s a local design, a winter special and the usual one. Does the newest one win?",
+      "rule": "When the café sets up Jinja to search several folders, it chooses their order. Jinja looks for the requested name in each folder and stops as soon as it finds a design.",
+      "change": "Let each café try its own designs before the seasonal collection, with the usual designs as a backup.",
+      "guard": "If the café has its own menu but no receipt, keep looking for the receipt in the other folders.",
+      "proof": [
+        {
+          "file": "jinja2/loaders.py",
+          "anchor": "self.loaders = loaders",
+          "why": "Jinja keeps the search order that the café supplied.",
+          "line": 412
+        },
+        {
+          "file": "jinja2/loaders.py",
+          "anchor": "return loader.load(environment, name, globals)",
+          "why": "A successful search returns the design immediately. There is no round of comparing dates.",
+          "line": 426
+        },
+        {
+          "file": "jinja2/loaders.py",
+          "anchor": "specified.  If a template could not be found by one loader the next one",
+          "why": "A missing design gives the next folder a turn.",
+          "line": 399
+        }
+      ],
+      "demo": {
+        "kind": "first",
+        "labels": [
+          "Local café",
+          "Winter special",
+          "Usual designs"
+        ],
+        "cases": [
+          {
+            "label": "All three have a menu",
+            "values": [
+              "Hand lettering",
+              "Snowflakes",
+              "Plain type"
+            ],
+            "reason": "Even a brand-new winter design loses to the older local menu. The local folder comes first.",
+            "predict": "One name, three folders. Will the winter menu win just because it is newer?"
+          },
+          {
+            "label": "No local menu",
+            "values": [
+              "",
+              "Snowflakes",
+              "Plain type"
+            ],
+            "reason": "The first folder comes up empty, so the winter design gets printed.",
+            "predict": "Take the local menu away. Where does the search stop this time?"
+          },
+          {
+            "label": "Ask for a receipt",
+            "values": [
+              "",
+              "",
+              "Plain receipt"
+            ],
+            "reason": "A folder full of menus is no help when the name you need is receipt. The usual collection supplies one.",
+            "predict": "Keep all those menus. Ask for a receipt instead. Can a folder full of menus help?"
+          }
+        ]
+      },
+      "quiz": {
+        "question": "Next year, winter goes first, local second and usual third. Only the local and usual folders have a gift card. Which one prints?",
+        "options": [
+          "The usual card",
+          "The local card",
+          "Neither card"
+        ],
+        "answer": 1,
+        "explain": "Winter has no card. The local folder gets the next turn and finds one, ending the search."
+      }
+    },
+    {
+      "motif": "pages",
+      "id": "two-spaces",
+      "title": "Can asking for a menu save its place?",
+      "intro": "Give Jinja room to remember just two prepared designs. A menu and a receipt fill both spaces. A gift card is coming. Which copy will go?",
+      "rule": "Each order asks Jinja for a design by name. Asking again moves that copy to the front. When both spaces are full, the copy nobody has asked for in the longest time goes.",
+      "change": "Show café owners how often a design was ready to reuse and how often Jinja had to fetch it again.",
+      "guard": "Keep the same order when counting is on. Removing a prepared copy must leave the original design safe in its folder.",
+      "proof": [
+        {
+          "file": "jinja2/environment.py",
+          "anchor": "return LRUCache(size)",
+          "why": "The café can choose a fixed number of spaces for prepared designs. Two is our example.",
+          "line": 89
+        },
+        {
+          "file": "jinja2/environment.py",
+          "anchor": "template = self.cache.get(cache_key)",
+          "why": "Jinja checks for a prepared copy before going back to the folders.",
+          "line": 852
+        },
+        {
+          "file": "jinja2/utils.py",
+          "anchor": "if self._queue[-1] != key:",
+          "why": "Reading a copy moves it to the most recently used end unless it is already there.",
+          "line": 429
+        },
+        {
+          "file": "jinja2/utils.py",
+          "anchor": "del self._mapping[self._popleft()]",
+          "why": "When both spaces are taken, the copy at the opposite end leaves.",
+          "line": 451
+        }
+      ],
+      "demo": {
+        "kind": "recent",
+        "labels": [
+          "1",
+          "2"
+        ],
+        "cases": [
+          {
+            "label": "Another receipt",
+            "values": [
+              "Menu",
+              "Receipt",
+              "Receipt",
+              "Gift card"
+            ],
+            "reason": "The menu has waited longest. The gift card takes its place.",
+            "predict": "The receipt gets a second turn. Which design is in danger when the gift card arrives?"
+          },
+          {
+            "label": "One extra menu",
+            "values": [
+              "Menu",
+              "Receipt",
+              "Menu",
+              "Gift card"
+            ],
+            "reason": "One tiny change saves the menu. Using it again makes the receipt the copy that has waited longest.",
+            "predict": "Change the third order to a menu. Will the same design lose its place?"
+          },
+          {
+            "label": "Fetch the receipt again",
+            "values": [
+              "Menu",
+              "Receipt",
+              "Menu",
+              "Gift card",
+              "Receipt"
+            ],
+            "reason": "The receipt still exists in its folder. Preparing it again now costs the menu its space.",
+            "predict": "A customer wants another receipt. What has to make room this time?"
+          }
+        ]
+      },
+      "quiz": {
+        "question": "Two spaces again. You ask for a menu three times, then a receipt, then a gift card. Which design must be fetched again if you ask for it next?",
+        "options": [
+          "Menu",
+          "Receipt",
+          "Gift card"
+        ],
+        "answer": 0,
+        "explain": "The menu was popular, but both other designs were used more recently. The gift card pushed it out."
+      }
+    }
+  ]
+}

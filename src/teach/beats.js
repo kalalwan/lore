@@ -40,7 +40,7 @@ export function needsOf(lessons, concepts = [], { earlierOnly = true } = {}) {
   const out = {};
   lessons.forEach((l, i) => {
     const earlier = new Set(earlierOnly ? lessons.slice(0, i).map((x) => x.id) : lessons.map((x) => x.id));
-    if (l.kind === 'overview') { out[l.id] = []; return; }
+    if (l.kind === 'overview' || l.id.startsWith('guided-')) { out[l.id] = []; return; }
     if (l.kind === 'setup' || l.kind === 'architecture') { out[l.id] = earlier.has('overview') ? ['overview'] : []; return; }
     const base = earlier.has('architecture') ? ['architecture'] : earlier.has('overview') ? ['overview'] : [];
     if (l.track === 'lab') { out[l.id] = []; return; }

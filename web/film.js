@@ -1,6 +1,7 @@
 // One clock and composition for live playback, seeking and MP4 export.
 // All geometry is in 1280 × 720 design units.
 import { compile, draw } from './motion.js';
+import { directedFilm } from './directed.js';
 import { modelFilm, operation } from './models.js';
 import { likes, copies, queue } from './examples.js';
 import { makeScene, STAGE, wrap } from './scenes.js';
@@ -209,7 +210,7 @@ export class Film {
       if(s.kind==='motion'){
         const model=s.data.model, key=JSON.stringify(model);
         if(!compiled.has(key)) {
-          const build=new Map([['likes',likes],['queue',queue],['copies',copies],['part',operation]]).get(model.type)||modelFilm;
+          const build=new Map([['likes',likes],['queue',queue],['copies',copies],['part',operation],['directed',directedFilm]]).get(model.type)||modelFilm;
           compiled.set(key,compile(build(model)));
         }
         this.visuals.set(i,compiled.get(key));

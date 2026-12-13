@@ -10,7 +10,8 @@
     "node": ">=20"
   },
   "scripts": {
-    "test": "node test/smoke.js && node test/motion.js && node test/narration.js && node test/traces.js && node test/machines.js && node test/season.js && node test/export.js && node test/story.js && node test/render.js"
+    "test": "node test/smoke.js && node test/accuracy.js && node test/director.js && node test/motion.js && node test/narration.js && node test/traces.js && node test/machines.js && node test/season.js && node test/export.js && node test/story.js && node test/render.js",
+    "showcase": "node examples/showcase.js"
   },
   "license": "MIT",
   "files": [
@@ -18,6 +19,7 @@
     "src",
     "web",
     "LICENSE",
-    "THIRD_PARTY.md"
+    "THIRD_PARTY.md",
+    "examples"
   ]
 }
