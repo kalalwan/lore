@@ -1,18 +1,38 @@
+import { readingPaths } from './traces.js';
+import { projectLesson, impactLesson, journeyLesson, exampleLessons } from './visual.js';
 import { posix } from 'node:path';
 import { humanize, listJoin, plural, wordsDuration, seeded, shuffle, truncate, sha1, slug } from './util.js';
 import { CONCEPTS } from './concepts.js';
 import { isTestPath } from './analyze.js';
 import { archetype, protagonist, bigQuestion, CONCEPT_STORY, lineNote, fileLabel } from './story.js';
 import { tokenize } from './search.js';
+import { KIND_MOVE, CONCEPT_TEACH } from './teach/taste.js';
+import { review } from './teach/critic.js';
+
+export function sceneDuration(sc) {
+  if (sc.kind === 'motion') return sc.data.seconds;
+  const base = sc.kind === 'figure' ? Math.max(14, wordsDuration(sc.narration)) : wordsDuration(sc.narration, sc.kind === 'hook' ? 5 : 4);
+  return Math.round((base + (sc.pause || 0)) * 10) / 10;
+}
 
 const COMMON_LANGS = ['Python', 'JavaScript', 'TypeScript', 'Go', 'Rust', 'Java', 'C++', 'Ruby', 'C#', 'PHP', 'Kotlin', 'Swift'];
 
 const cap = (s) => String(s).charAt(0).toUpperCase() + String(s).slice(1);
 const sentence = (s) => { s = String(s || '').trim(); if (!s) return ''; return /[.!?]$/.test(s) ? cap(s) : cap(s) + '.'; };
+// A doc comment worth saying out loud: prose, not a code sample, a lint directive or a tag list.
+function speakableDoc(doc) {
+  const d = String(doc || '').replace(/@(module|file|fileoverview|description|summary)\s+/gi, '').trim();
+  if (!d || /^(eslint|ts-|@ts|prettier|istanbul|noqa|type:|pylint|deprecated)/i.test(d)) return '';
+  const first = d.split(/(?<=[.!?])\s/)[0];
+  if (/^@\w+/.test(first) || /(=>|[{};]|\(\)|\/\/|^ts\s|^js\s|^\$\s|const |import )/.test(first.slice(0, 80))) return '';
+  if (first.split(/\s+/).length < 4 || /:\s*[\d'"`]/.test(first)) return '';
+  return d;
+}
 function shortDoc(doc, n = 140) {
+  doc = speakableDoc(doc);
   if (!doc) return '';
   const cut = (t) => { if (t.length <= n) return t; const c = t.slice(0, n); const i = Math.max(c.lastIndexOf(', '), c.lastIndexOf(' (')); return (i > n * 0.5 ? c.slice(0, i) : c.slice(0, c.lastIndexOf(' '))).replace(/[,;:(]$/, ''); };
-  doc = doc.replace(/:\w+:`~?\.?([^`]+)`/g, '$1').replace(/``([^`]+)``/g, '$1').replace(/`([^`]+)`/g, '$1').replace(/\{@\w+\s+([^}]+)\}/g, '$1');
+  doc = doc.replace(/[~=*#_-]{3,}/g, ' ').replace(/\s{2,}/g, ' ').trim().replace(/:\w+:`~?\.?([^`]+)`/g, '$1').replace(/``([^`]+)``/g, '$1').replace(/`([^`]+)`/g, '$1').replace(/\{@\w+\s+([^}]+)\}/g, '$1');
   const first = doc.split(/(?<=[.!?])\s/)[0];
   return cut(first);
 }
@@ -38,7 +58,7 @@ function stable(v, k) {
 }
 // The built-in draft narration is included because it carries context the data doesn't, like a scene's
 // position ("It starts with…" vs "Then…"). If the draft would change, the scene has changed.
-export const fingerprint = (s) => sha1(JSON.stringify([s.kind, s.title, stable(s.data), s.narration || ''])).slice(0, 12);
+export const fingerprint = (s) => sha1(JSON.stringify([s.kind, s.title, stable(s.data), s.narration || '', ...(s.source ? [stable(s.source)] : [])])).slice(0, 12);
 
 export class Planner {
   constructor(a, curriculum = {}) {
@@ -128,11 +148,20 @@ export class Planner {
     const uses = this.usages(sym.name, sym.file);
     const kind = sym.kind === 'method' ? 'method' : sym.kind === 'function' ? 'function' : sym.kind;
     const parts = [lead || `Meet ${sym.name}, a ${kind} in ${posix.basename(sym.file)}.`];
-    if (sym.doc) parts.push(`Its job: ${lowerFirst(sentence(shortDoc(sym.doc)))}`);
+    const doc = shortDoc(sym.doc);
+    if (doc) parts.push(/^(the|a|an|this|these|it|its)\b/i.test(doc) ? sentence(doc) : `Its job: ${lowerFirst(sentence(doc))}`);
     const firstNote = ex.notes[0]?.text;
     if (firstNote && /^takes/.test(firstNote)) parts.push(`It ${firstNote}.`);
-    const later = ex.notes.slice(1).map((n) => n.text);
-    if (later.length) parts.push(`Then it ${listJoin(later.slice(0, 2))}.`);
+    if (/^(class|struct|impl|trait|object)$/.test(sym.kind)) {
+      // a class is read through its methods, not its first lines
+      const methods = (this.fileBy.get(sym.file)?.symbols || []).filter((m) => m.kind === 'method' && m.line > sym.line && m.line <= sym.end && !/^(constructor|__init__|new|init)$/.test(m.name)).map((m) => m.name);
+      const uniq = [...new Set(methods)];
+      if (uniq.length) parts.push(`The methods to read are ${listJoin(uniq.slice(0, 3))}.`);
+    } else {
+      const later = ex.notes.slice(1).map((n) => n.text).filter((t) => /^(takes|hands|fails|guards|branches|repeats|prepares|handles|waits|opens|pulls|remembers|calls)\b/.test(t) && !/calls constructor/.test(t));
+      const uniqLater = [...new Set(later)];
+      if (uniqLater.length) parts.push(`Then it ${listJoin(uniqLater.slice(0, 2))}.`);
+    }
     if (uses.length) parts.push(uses.length > 5 ? `${plural(uses.length, 'other file')} rely on it, so it's worth knowing well.` : `You'll see it again in ${listJoin(uses.slice(0, 2).map((u) => posix.basename(u)))}.`);
     return { kind: 'code', title: sym.name, narration: parts.join(' '), data: { ...ex, symbol: sym.name, symbolKind: kind, uses: uses.slice(0, 6) } };
   }
@@ -141,13 +170,63 @@ export class Planner {
     return [...new Set(paths)].filter((p) => this.fileBy.has(p)).map((p) => ({ path: p, hash: this.fileBy.get(p).hash }));
   }
 
+  // ── teaching moves ──
+  // A guess before the reveal. The next scene answers it, so the narration never gives it away.
+  predict(question, { options = [], reveal = null, title = 'Your guess' } = {}) {
+    const opts = [...new Set(options.filter(Boolean))].slice(0, 4);
+    return { kind: 'predict', move: 'predict', title, narration: `${question} Take a second to guess.`, data: { question, options: opts, reveal }, pause: 2.5 };
+  }
+  // The wrong idea people really bring, corrected in the same breath.
+  contrast(wrong, right, { title = 'A common wrong turn' } = {}) {
+    if (!wrong || !right) return null;
+    return { kind: 'contrast', move: 'contrast', title, narration: `A common first guess: ${lowerFirst(wrong)} Not quite. ${right}`, data: { wrong, right } };
+  }
+  checkScene(lesson, i = 0) {
+    const q = lesson.quiz?.[i];
+    if (!q) return null;
+    return { kind: 'check', move: 'check', title: 'Check yourself', narration: `Before you go: ${lowerFirst(q.q)}`, data: { q: q.q, options: q.options, answer: q.answer, explain: q.explain, quiz: i }, pause: 1.5 };
+  }
+
   finalize(lesson) {
-    lesson.scenes = lesson.scenes.filter(Boolean).map((s, i) => {
-      const sc = { id: `${lesson.id}#${i}`, ...s };
-      sc.fp = fingerprint(sc);
-      sc.dur = sc.kind === 'figure' ? Math.max(14, wordsDuration(sc.narration)) : wordsDuration(sc.narration, sc.kind === 'hook' ? 5 : 4);
+    const pick = lesson.quiz?.[lesson.checkIndex ?? 0] || lesson.quiz?.find(Boolean);
+    lesson.quiz = (lesson.quiz || []).filter(Boolean);
+    let scenes = lesson.scenes.filter(Boolean);
+    // Keep source material available for inspection outside the film.
+    scenes = scenes.map(s => s.kind !== 'terminal' ? s : {
+      ...s, narration:s.data.steps.map(step => step.label+'.').join(' ')+' You can find the exact commands on the course page.',
+    });
+    const examples = scenes.filter(s => s.kind === 'code');
+    if (examples.length) {
+      const steps = examples.map(s => {
+        const name = humanize(s.data.symbol || 'instructions').slice(0,22);
+        const body = s.data.lines.join('\n');
+        if (/\b(?:for|while)\s*\(|\bfor\s+\w+\s+in\b/.test(body)) return {
+          name, example:'repeat', concept:'One rule, many items',
+          explanation:'Look at “'+name+'”. One instruction can repeat, like checking five orders one by one. Programmers call this a loop.',
+        };
+        if (/\bif\s*\(|\bif\s+.+:/.test(body)) return {
+          name, example:'decision', concept:'A question with two answers',
+          explanation:'Inside “'+name+'” there’s a choice. Like checking a ticket, a yes and a no can send someone down different paths.',
+        };
+        return {name, concept:'What goes in? What comes out?',
+          explanation:'What does “'+name+'” receive? Predict what would happen if you gave it something unexpected. Ask your agent to check your guess.'};
+      });
+      scenes = scenes.map(s => {
+        if(s.kind !== 'code') return s;
+        const i=examples.indexOf(s);
+        return {kind:'motion',move:'evidence',title:steps[i].name,source:s.data,narration:steps[i].explanation,
+          data:{model:{type:'part',step:steps[i],part:i,total:steps.length},offset:0,seconds:8}};
+      });
+    }
+    if (!scenes.some((s) => s.kind === 'check') && pick) scenes.push(this.checkScene(lesson, lesson.quiz.indexOf(pick)));
+    lesson.scenes = scenes.filter(Boolean).map((s, i) => {
+      const sc = { id: `${lesson.id}#${i}`, ...s, move: s.move || KIND_MOVE[s.kind] || 'mechanism' };
+      sc.dur = sceneDuration(sc);
       return sc;
     });
+    delete lesson.checkIndex;
+    review(lesson, { a: this.a, arch: this.arch, audience: this.cur?.direction?.audience, durOf: sceneDuration });
+    for (const sc of lesson.scenes) { sc.dur = sceneDuration(sc); sc.fp = fingerprint(sc); }
     lesson.duration = Math.round(lesson.scenes.reduce((a, s) => a + s.dur, 0));
     lesson.generatedBy = 'lore-heuristic';
     lesson.transcript = lesson.scenes.map((s) => s.narration).join(' ');
@@ -172,13 +251,14 @@ export class Planner {
   }
 
   _role(m) {
+    if (m.files.length > 1 && m.keyFiles.length) return `${plural(m.files.length, 'file')}, including ${listJoin(m.keyFiles.slice(0,2).map(p => posix.basename(p)))}`;
     const docFiles = [...m.files.filter((p) => /(^|\/)(__init__\.py|index\.[jt]sx?|mod\.rs|lib\.rs|doc\.go|package-info\.java)$/.test(p)), ...m.keyFiles];
     for (const p of docFiles) {
       const d = this.fileBy.get(p)?.doc;
-      if (d && d.split(' ').length >= 4 && !/^(this file|todo|fixme|auto-?generated)/i.test(d)) return shortDoc(d.replace(/^Package \w+ /, ''), 100);
+      if (shortDoc(d) && d.split(' ').length >= 4 && !/^(this file|todo|fixme|auto-?generated)/i.test(d)) return shortDoc(d.replace(/^Package \w+ /, ''), 100);
     }
     const sym = this.pickSymbols(m.keyFiles.slice(0, 3), 1)[0];
-    if (sym?.doc && /^(class|type|struct|interface|trait|module)$/.test(sym.kind) && shortDoc(sym.doc, 200).length <= 100) return shortDoc(sym.doc, 100);
+    if (shortDoc(sym?.doc) && /^(class|type|struct|interface|trait|module)$/.test(sym.kind) && shortDoc(sym.doc, 200).length <= 100) return shortDoc(sym.doc, 100);
     const kf = m.keyFiles.slice(0, 2).map((p) => posix.basename(p));
     return m.single ? `${fmtNum(m.loc)} lines in a single file${sym ? `, built around ${sym.name}` : ''}` : kf.length ? `${fmtNum(m.loc)} lines, centered on ${listJoin(kf)}` : `${fmtNum(m.loc)} lines`;
   }
@@ -209,17 +289,18 @@ export class Planner {
     const hub = [...mods].sort((x, y) => y.fanIn - x.fanIn)[0];
     const desc = (a.description || '').split(/(?<=[.!?])\s+/)[0].split(' ').slice(0, 28).join(' ');
     const scenes = [];
-    scenes.push({ kind: 'hook', title: a.name, narration: `This is ${a.name}. ${sentence(desc)} Over the next few minutes, we'll answer one question. ${this.question}`, data: { eyebrow: 'The big picture', question: this.question, hero: this.hero.label, subtitle: desc } });
+    scenes.push({ kind: 'hook', title: a.name, narration: `This is ${a.name}. ${sentence(desc)} Where should you start reading?`, data: { eyebrow: 'The big picture', question: 'Where should you start reading?', hero: a.name, subtitle: desc } });
     const langs = a.languages.slice(0, 4);
     scenes.push({ kind: 'stats', title: 'The lay of the land', narration: `First, the lay of the land. About ${fmtNum(a.totals.loc)} lines of ${main?.lang || 'code'}, spread over ${a.totals.codeFiles >= 100 ? `about ${fmtNum(a.totals.codeFiles)} files` : plural(a.totals.codeFiles, 'file')}. You won't read all of it, and you don't need to. You need a map.`, data: { totals: a.totals, languages: langs, git: a.git } });
     if (mods.length >= 2) {
+      if (hub?.fanIn) scenes.push(this.predict(`In a project this size, one part usually holds the rest together. Which would you guess it is here?`, { options: shuffle([hub.name, ...mods.filter((m) => m !== hub).slice(0, 3).map((m) => m.name)], rnd), reveal: hub.name, title: 'Which part holds it together?' }));
       const cast = mods.slice(0, 5).map((m) => ({ id: m.id, name: m.name, role: this.role(m), loc: m.loc, hub: m === hub }));
       const lines = cast.map((c, i) => (c.hub && hub.fanIn ? `${cap(c.name)} is the hub that everything else leans on.` : i === 0 ? `${cap(c.name)}: ${lowerFirst(sentence(c.role))}` : `${cap(c.name)}: ${lowerFirst(sentence(c.role))}`));
       scenes.push({ kind: 'cast', title: 'Meet the cast', narration: `Meet the cast. ${lines.slice(0, 4).join(' ')}`, data: { members: cast } });
     }
     const path = this.modulePath();
     if (path.length >= 2) {
-      scenes.push({ kind: 'journey', title: `Follow ${this.hero.short}`, narration: `Now follow ${this.hero.phrase}. It enters through ${path[0].name}, ${path.length > 2 ? `passes through ${listJoin(path.slice(1, -1).map((m) => m.name))}, ` : ''}and ends up in ${path[path.length - 1].name}. Every stop on that route has a lesson of its own.`, data: { token: this.hero.label, stops: path.map((m) => ({ label: m.name, sub: `${fmtNum(m.loc)} lines`, path: m.path })) } });
+      scenes.push({ kind: 'journey', title: 'Module imports', narration: `Read these modules in dependency order. ${path.map(m=>m.name).join(' imports ')}.`, data: { token: 'Imports', stops: path.map((m) => ({ label: m.name, sub: `${fmtNum(m.loc)} lines`, path: m.path })) } });
     }
     const conceptNames = a.concepts.slice(0, 3).map((c) => c.title.toLowerCase());
     scenes.push({ kind: 'takeaways', title: 'Your route', narration: `Here's the route. Get it running. Learn the map. ${conceptNames.length ? `Then watch ${listJoin(conceptNames)} work as real machines. ` : ''}Finally, go deep on each part. Let's start.`, data: { items: ['Get it running', 'Learn the map', ...a.concepts.slice(0, 3).map((c) => c.title), 'Go deep, one part at a time'] } });
@@ -229,6 +310,7 @@ export class Planner {
     if (a.entries[0]) quiz.push(this.quizItem(rnd, 'Which file is the best place to start reading?', a.entries[0].path, shuffle(a.files.filter((f) => !f.test && f.path !== a.entries[0].path && f.symbols.length).map((f) => f.path), rnd).slice(0, 3), `${a.entries[0].path} ${listJoin(a.entries[0].why)}.`));
     if (hub && hub.fanIn) quiz.push(this.quizItem(rnd, 'Which part do the others depend on most?', hub.name, shuffle(mods.filter((m) => m !== hub).map((m) => m.name), rnd).slice(0, 3), `${hub.name} is imported ${plural(hub.fanIn, 'time')} from other parts.`));
     return this.finalize({
+      checkIndex: a.entries[0] ? 1 : 0,
       id: 'overview', track: 'start', kind: 'overview', title: 'The big picture', summary: a.description || `A first look at ${a.name}: its size, its main parts and where to start reading.`,
       objectives: ['Know what the project does', 'Name its main parts', 'Know which file to open first'],
       keyPoints: [desc && truncate(desc, 160), main && `${main.lang} · ${fmtNum(a.totals.loc)} lines`, a.entries[0] && `Start reading at ${a.entries[0].path}`].filter(Boolean),
@@ -243,6 +325,8 @@ export class Planner {
     if (!steps.length) return null;
     const scenes = [];
     scenes.push({ kind: 'hook', title: 'Get it running', narration: `Reading code you can't run is like studying a map of a city you've never visited. So before anything else, let's get ${a.name} running. It takes ${plural(steps.length, 'command')}.`, data: { eyebrow: 'Setup', question: `Make it run first.`, hero: `$ ${steps[0].cmd.split('\n')[0]}`, subtitle: `${plural(steps.length, 'command')} from a fresh clone` } });
+    const testStep = steps.find((s) => /test/i.test(s.label));
+    if (testStep) scenes.push(this.contrast('Start reading the code, and run the tests once you have changed something.', `Run the tests first, before you touch anything. A clean run proves your setup works, so the first failure you see later is really yours.`, { title: 'Tests first, not last' }));
     for (let i = 0; i < steps.length; i += 3) {
       const ch = steps.slice(i, i + 3);
       const say = ch.map((s, j) => `${i + j === 0 ? 'Start with' : j === ch.length - 1 && i + j === steps.length - 1 ? 'And finally,' : 'Then'} ${s.cmd.split('\n')[0]}${/test/i.test(s.label) ? ', which runs the tests' : /install/i.test(s.label) ? ', which installs what it needs' : /dev|start|run|serve/i.test(s.label + s.cmd) ? ', which starts it up' : ''}.`);
@@ -289,11 +373,12 @@ export class Planner {
     const leaves = mods.filter((m) => m.fanOut === 0 && m.fanIn > 0).slice(0, 3);
     const scenes = [];
     scenes.push({ kind: 'hook', title: 'The map', narration: `${cap(plural(mods.length, 'part'))}. Some matter more than others, and reading them in the wrong order is the fastest way to get lost. Let's draw the map.`, data: { eyebrow: 'Architecture', question: 'Which parts matter, and in what order should you read them?', hero: `${mods.length} parts`, subtitle: `${plural(a.moduleEdges.length, 'connection')} between them` } });
+    if (hub?.fanIn) scenes.push(this.predict(`Before the map: which part do you think the others lean on most?`, { options: shuffle([hub.name, ...mods.filter((m) => m !== hub).slice(0, 3).map((m) => m.name)], rnd), reveal: hub.name, title: 'Which part do the others need?' }));
     for (let i = 0; i < Math.min(mods.length, 9); i += 3) {
       const group = mods.slice(i, i + 3);
       const narr = group.map((m) => {
         const outs = a.moduleEdges.filter((e) => e.from === m.id).map((e) => this.modBy.get(e.to)?.name).filter(Boolean).slice(0, 2);
-        return `${cap(m.name)}${m === hub && hub.fanIn ? ', the hub,' : ''} ${lowerFirst(this.role(m)).replace(/\.$/, '')}.${outs.length ? ` It leans on ${listJoin(outs)}.` : ''}`;
+        return `${m.name} contains ${plural(m.files.length,'file')}.${m.keyFiles.length ? ` Look at ${posix.basename(m.keyFiles[0])} first.` : ''}${outs.length ? ` It leans on ${listJoin(outs)}.` : ''}`;
       }).join(' ');
       scenes.push({ kind: 'cast', title: group.map((m) => m.name).join(', '), narration: narr, data: { members: group.map((m) => ({ id: m.id, name: m.name, role: this.role(m), loc: m.loc, hub: m === hub })), map: true } });
     }
@@ -303,6 +388,8 @@ export class Planner {
     if (hub?.fanIn) items.push(`Then ${hub.name}, the hub everything uses`);
     const busiest = [...mods].sort((x, y) => y.fanOut - x.fanOut)[0];
     if (busiest?.fanOut && busiest !== hub) items.push(`Finish with ${busiest.name}, which ties the pieces together`);
+    const biggest = [...mods].sort((x, y) => y.loc - x.loc)[0];
+    if (leaves.length && biggest && !leaves.includes(biggest)) scenes.push(this.contrast(`Start with the biggest part, ${biggest.name}, because that is where most of the code is.`, `Start at the edges. ${cap(leaves[0].name)} depends on nothing else, so you can understand it on its own, and everything you learn there carries inward.`, { title: 'Where not to start' }));
     if (items.length) scenes.push({ kind: 'takeaways', title: 'Reading order', narration: `So here's the reading order. ${items.map(sentence).join(' ')}`, data: { items } });
     const quiz = [];
     if (hub?.fanIn) quiz.push(this.quizItem(rnd, 'Which part is the hub most others import?', hub.name, mods.filter((m) => m !== hub).map((m) => m.name).slice(0, 3), `${hub.name} has the most incoming imports (${hub.fanIn}).`));
@@ -334,10 +421,13 @@ export class Planner {
     const label = (p) => fileLabel(chain, p);
     const scenes = [];
     scenes.push({ kind: 'hook', title: `Follow ${this.hero.short}`, narration: `${this.question} Let's find out by following it, one file at a time.`, data: { eyebrow: 'Walkthrough', question: this.question, hero: this.hero.label, subtitle: chain.map(label).join('  →  ') } });
+    const decoys = shuffle(a.files.filter((f) => !f.test && !chain.includes(f.path) && f.symbols.length && /\.(py|js|ts|go|rs|rb|java|kt|php|cs)$/.test(f.path)).map((f) => posix.basename(f.path)), rnd).filter((x) => x !== label(chain[1])).slice(0, 3);
+    scenes.push(this.predict(`It starts in ${label(chain[0])}. Which file do you think it reaches next?`, { options: shuffle([label(chain[1]), ...decoys], rnd), reveal: label(chain[1]), title: 'Where does it go next?' }));
     scenes.push({ kind: 'journey', title: 'The route', narration: `Here's the route. ${listJoin(chain.map(label))}. ${chain.length} stops. Each one imports the next, so this is the order the code is wired together.`, data: { token: this.hero.label, stops: chain.map((p) => ({ label: label(p), sub: this.fileBy.get(p).symbols.slice(0, 2).map((s) => s.name).join(', '), path: p })) } });
     chain.forEach((p, i) => {
       const sym = this.pickSymbols([p], 1)[0];
       if (!sym) return;
+      if (i === 2 && chain.length >= 4) scenes.push(this.predict(`Quick recall before the next stop: which file did ${this.hero.short} start in?`, { options: shuffle(chain.slice(0, 4).map(label), rnd), reveal: label(chain[0]), title: 'Quick recall' }));
       const lead = i === 0 ? `First stop, ${label(p)}. This is where ${this.hero.short} begins, in ${sym.name}.` : i === chain.length - 1 ? `Last stop, ${label(p)}, and ${sym.name}.` : `Next, ${this.hero.short} moves on to ${label(p)}, and ${sym.name}.`;
       scenes.push(this.codeScene(sym, lead));
     });
@@ -359,13 +449,16 @@ export class Planner {
     const paramEntries = Object.entries(c.params).slice(0, 3);
     const paramText = paramEntries.length ? ` In ${a.name}, ${listJoin(paramEntries.map(([k, v]) => `${humanize(k)} is set to ${v}`))}.` : '';
     const scenes = [];
+    const teach = CONCEPT_TEACH[c.id] || {};
     scenes.push({ kind: 'hook', title: c.title, narration: `${story.hook} ${story.stakes}`, data: { eyebrow: 'How it works', question: story.hook, hero: c.title, subtitle: sentence(c.blurb) } });
+    if (teach.predict) scenes.push(this.predict(teach.predict, { title: 'What would you do?' }));
+    if (teach.guess) scenes.push(this.contrast(teach.guess, teach.right));
     scenes.push({ kind: 'figure', title: c.title, narration: `Let's build it as a machine. ${FIGURE_NARRATION[c.figure](c)}${paramText}`, data: { figure: c.figure, params: c.params, labels: c.labels, concept: c.id } });
     const syms = c.symbols.slice(0, 2);
     syms.forEach((s, i) => scenes.push(this.codeScene(s, i === 0 ? `Now the real thing. In ${posix.basename(s.file)}, the machine is called ${s.name}.` : `And here's the other half, ${s.name}, in ${posix.basename(s.file)}.`)));
-    scenes.push({ kind: 'takeaways', title: 'Where to look', narration: `When you need to change how ${c.title.toLowerCase()} works, start in ${listJoin(c.files.slice(0, 2).map((p) => posix.basename(p)))}. ${c.labels.length ? `Search for names like ${listJoin(c.labels.slice(0, 2).map((l) => `"${l}"`))} to find the rest.` : ''}`, data: { items: c.files.slice(0, 4), labels: c.labels.slice(0, 8) } });
+    scenes.push({ kind: 'takeaways', title: 'What this explains', narration: `${teach.consequence ? `${teach.consequence} ` : ''}When you need to change how ${c.title.toLowerCase()} works, start in ${listJoin(c.files.slice(0, 2).map((p) => fileLabel(c.files.slice(0, 2), p)))}.${c.labels.length ? ` Search for names like ${listJoin(c.labels.slice(0, 2).map((l) => `"${l}"`))} to find the rest.` : ''}`, data: { lead: teach.consequence || null, items: c.files.slice(0, 3), labels: c.labels.slice(0, 8) } });
     const quiz = [];
-    quiz.push(this.quizItem(rnd, `Which mechanism is ${c.blurb}?`, c.title, shuffle(CONCEPTS.filter((d) => d.id !== c.id).map((d) => d.title), rnd).slice(0, 3), sentence(c.blurb)));
+    quiz.push(this.quizItem(rnd, `Which part of the code explains ${c.blurb}?`, c.title, shuffle(CONCEPTS.filter((d) => d.id !== c.id).map((d) => d.title), rnd).slice(0, 3), sentence(c.blurb)));
     quiz.push(this.quizItem(rnd, `Where does ${c.title.toLowerCase()} mainly live?`, c.files[0], shuffle(a.files.filter((f) => !f.test && !c.files.includes(f.path) && f.symbols.length).map((f) => f.path), rnd).slice(0, 3), `${c.files[0]} has the strongest signal for this mechanism.`));
     if (paramEntries[0]) {
       const [k, v] = paramEntries[0];
@@ -374,9 +467,10 @@ export class Planner {
       quiz.push(this.quizItem(rnd, `What does ${syms[0].name} do?`, shortDoc(syms[0].doc), shuffle(a.files.flatMap((f) => f.symbols.filter((s) => s.doc && s.name !== syms[0].name)).map((s) => shortDoc(s.doc)), rnd).slice(0, 3), `From its documentation in ${syms[0].file}.`));
     }
     return this.finalize({
+      checkIndex: quiz.length > 2 ? 2 : 1,
       id: `concept-${c.id}`, track: 'mechanisms', kind: 'concept', title: c.title, summary: `${story.hook}${paramText}`, figure: c.figure,
       objectives: [`Explain ${c.title.toLowerCase()} in your own words`, `Find it in ${listJoin(c.files.slice(0, 2).map((p) => posix.basename(p)))}`],
-      keyPoints: [sentence(c.blurb), ...paramEntries.map(([k, v]) => `${k} = ${v}`), ...c.files.slice(0, 2)],
+      keyPoints: [sentence(c.blurb), CONCEPT_TEACH[c.id]?.right, ...paramEntries.map(([k, v]) => `${k} = ${v}`), c.symbols[0] && `Start reading at ${c.symbols[0].name} in ${c.symbols[0].file}`].filter(Boolean),
       scenes, quiz: quiz.filter(Boolean), deps: this.deps([...c.files, ...syms.map((s) => s.file)]), concept: { id: c.id, params: c.params, labels: c.labels, confidence: c.confidence },
     });
   }
@@ -389,16 +483,22 @@ export class Planner {
     const ins = a.moduleEdges.filter((e) => e.to === m.id).map((e) => this.modBy.get(e.from)).filter((x) => x && !x.test);
     const scenes = [];
     const hookQ = ins.length ? `If ${m.name} disappeared tomorrow, ${listJoin(ins.slice(0, 3).map((x) => x.name))} would break. So what does it actually do?` : `${cap(m.name)} sits at the edge of the system. What is it for?`;
-    scenes.push({ kind: 'hook', title: m.name, narration: `${hookQ} ${m.single ? 'One file' : plural(files.length, 'file')}, about ${fmtNum(m.loc)} lines. Let's open it up.`, data: { eyebrow: 'Deep dive', question: hookQ, hero: m.name, subtitle: m.path } });
+    scenes.push({ kind: 'hook', title: m.name, narration: `${hookQ} ${m.single ? 'It is one file' : `It is ${plural(files.length, 'file')}`}, about ${fmtNum(m.loc)} lines.`, data: { eyebrow: 'Deep dive', question: hookQ, hero: m.name, subtitle: m.path } });
     if (!m.single && files.length > 1) {
-      scenes.push({ kind: 'tree', title: `Inside ${m.name}`, narration: `Inside, three files carry most of the weight: ${listJoin(m.keyFiles.slice(0, 3).map((p) => posix.basename(p)))}. ${m.keyFiles[0] ? `Start with ${posix.basename(m.keyFiles[0])}.` : ''}`, data: { root: m.path, files: files.map((p) => this.fileBy.get(p)).filter(Boolean).sort((x, y) => y.loc - x.loc).slice(0, 12).map((f) => ({ path: f.path, loc: f.loc, module: m.id, key: m.keyFiles.includes(f.path) })) } });
+      const keyName = m.keyFiles[0] && posix.basename(m.keyFiles[0]);
+      const others = files.filter((p) => p !== m.keyFiles[0] && !/(^|\/)(__init__\.py|index\.[jt]sx?|mod\.rs)$/.test(p)).map((p) => posix.basename(p));
+      if (keyName && others.length >= 2) scenes.push(this.predict(`${cap(m.name)} has ${plural(files.length, 'file')}. Which one would you open first?`, { options: shuffle([keyName, ...shuffle(others, rnd).slice(0, 3)], rnd), reveal: keyName, title: 'Which file first?' }));
+      const largest = files.map((p) => this.fileBy.get(p)).filter(Boolean).sort((x, y) => y.loc - x.loc)[0];
+      if (keyName && largest && largest.path !== m.keyFiles[0] && !isTestPath(largest.path)) this._moduleContrast = this.contrast(`Open the biggest file, ${posix.basename(largest.path)}, and read it top to bottom.`, `Start with ${keyName}. The others in ${m.name} lean on it, so it explains them, and not the other way round.`, { title: 'Biggest is not first' });
+      scenes.push({ kind: 'tree', title: `Inside ${m.name}`, narration: `Inside, ${m.keyFiles.length >= 3 ? 'three files' : m.keyFiles.length === 2 ? 'two files' : 'one file'} carry most of the weight: ${listJoin(m.keyFiles.slice(0, 3).map((p) => fileLabel(m.keyFiles.slice(0, 3), p)))}. ${m.keyFiles[0] ? `Start with ${fileLabel(m.keyFiles.slice(0, 3), m.keyFiles[0])}.` : ''}`, data: { root: m.path, files: files.map((p) => this.fileBy.get(p)).filter(Boolean).sort((x, y) => y.loc - x.loc).slice(0, 12).map((f) => ({ path: f.path, loc: f.loc, module: m.id, key: m.keyFiles.includes(f.path) })) } });
     }
+    if (this._moduleContrast) { scenes.push(this._moduleContrast); this._moduleContrast = null; }
     const syms = this.pickSymbols(m.keyFiles.length ? m.keyFiles : files.slice(0, 5), 3);
-    syms.forEach((s, i) => scenes.push(this.codeScene(s, i === 0 ? `The heart of it is ${s.name}.` : `Next, ${s.name}${s.file !== syms[0].file ? `, over in ${posix.basename(s.file)}` : ''}.`)));
+    syms.forEach((s, i) => scenes.push(this.codeScene(s, i === 0 ? `Start with ${s.name}.` : `Next, ${s.name}${s.file !== syms[0].file ? `, over in ${posix.basename(s.file)}` : ''}.`)));
     if (ins.length || outs.length) {
-      scenes.push({ kind: 'deps', title: 'Who talks to whom', narration: `${ins.length ? `${cap(listJoin(ins.slice(0, 3).map((x) => x.name)))} call in.` : `Nothing inside the project calls in directly.`} ${outs.length ? `${cap(m.name)} reaches out to ${listJoin(outs.slice(0, 3).map((x) => x.name))}.` : `And it depends on nothing else internal, which makes it easy to test.`}`, data: { center: m.id, ins: ins.slice(0, 5).map((x) => ({ id: x.id, name: x.name })), outs: outs.slice(0, 5).map((x) => ({ id: x.id, name: x.name })) } });
+      scenes.push({ kind: 'deps', move: 'consequence', title: 'Who talks to whom', narration: `${ins.length ? `${cap(listJoin(ins.slice(0, 3).map((x) => x.name)))} call in, so a change here can ripple into ${ins.length > 1 ? 'them' : 'it'}.` : `Nothing inside the project calls in directly.`} ${outs.length ? `${cap(m.name)} reaches out to ${listJoin(outs.slice(0, 3).map((x) => x.name))}.` : `And it depends on nothing else internal, which makes it easy to test.`}`, data: { center: m.id, ins: ins.slice(0, 5).map((x) => ({ id: x.id, name: x.name })), outs: outs.slice(0, 5).map((x) => ({ id: x.id, name: x.name })) } });
     }
-    scenes.push({ kind: 'takeaways', title: `${m.name} in one breath`, narration: `${cap(m.name)} in one breath: ${lowerFirst(this.role(m)).replace(/\.$/, '')}.${syms[0] ? ` Remember ${syms[0].name}.` : ''}`, data: { items: [this.role(m), ...syms.map((s) => s.name)].slice(0, 4) } });
+    scenes.push({ kind: 'takeaways', title: `${m.name} in one breath`, narration: `${this.role(m) ? `${cap(m.name)} in one breath: ${lowerFirst(this.role(m)).replace(/\.$/, '')}.` : `That's ${m.name}.`}${syms[0] ? ` Remember ${syms[0].name}.` : ''}`, data: { items: [this.role(m), ...syms.map((s) => s.name)].slice(0, 4) } });
     const quiz = [];
     if (syms[0]) quiz.push(this.quizItem(rnd, `Which file defines ${syms[0].name}?`, posix.basename(syms[0].file), shuffle(a.files.filter((f) => !m.files.includes(f.path) && !f.test && f.symbols.length).map((f) => posix.basename(f.path)), rnd).slice(0, 3), `${syms[0].name} is at ${syms[0].file}:${syms[0].line}.`));
     const withDoc = syms.find((s) => s.doc);
@@ -441,12 +541,24 @@ export class Planner {
     let syms = symHits.filter((x) => (x.end || x.line) - x.line >= 3 && !/^(var|const|let|field|property|variable|attr)/.test(x.kind || '') && !seen.has(x.name) && seen.add(x.name)).slice(0, 3);
     if (!syms.length) syms = this.pickSymbols(files, 3);
     const scenes = [];
-    scenes.push({ kind: 'hook', title: t.title, narration: `You asked about ${t.title.toLowerCase()}. Here's where it lives in ${a.name}, and how it works.`, data: { eyebrow: 'Your topic', question: t.title, hero: t.title, subtitle: files.slice(0, 3).map((p) => posix.basename(p)).join(' · ') } });
+    const rnd = seeded('topic' + t.title + a.name);
+    const topicLc = lowerFirst(t.title);
+    scenes.push({ kind: 'hook', title: t.title, narration: `You asked about ${topicLc}. Here's where it lives in ${a.name}, and how it works.`, data: { eyebrow: 'Your topic', question: t.title, hero: t.title, subtitle: files.slice(0, 3).map((p) => posix.basename(p)).join(' · ') } });
+    const decoys = shuffle(a.files.filter((f) => !f.test && !files.includes(f.path) && f.symbols.length && /\.(py|js|ts|go|rs|rb|java|kt|php|cs)$/.test(f.path)).map((f) => posix.basename(f.path)), rnd).filter((x) => x !== posix.basename(files[0])).slice(0, 3);
+    scenes.push(this.predict(`Before we look: which file would you expect to hold most of this?`, { options: shuffle([posix.basename(files[0]), ...decoys], rnd), reveal: posix.basename(files[0]), title: 'Where would it live?' }));
+    if (syms.length >= 2) {
+      const stops = syms.map((s) => ({ label: s.name, sub: posix.basename(s.file), path: s.file }));
+      scenes.push({ kind: 'journey', move: 'mechanism', title: 'The shape of it', narration: `Here's the shape before the code. ${syms.length} pieces: ${listJoin(syms.map((s) => `${s.name}, in ${posix.basename(s.file)}`))}. Keep that order in mind; the code follows it.`, data: { token: t.title.length > 24 ? syms[0].name : t.title, stops } });
+    }
     syms.forEach((s, i) => scenes.push(this.codeScene(s, i === 0 ? `It starts with ${s.name}, in ${posix.basename(s.file)}.` : `Then ${s.name}.`)));
-    scenes.push({ kind: 'takeaways', title: 'Where to look', narration: `To go further on ${t.title.toLowerCase()}, open ${listJoin(files.slice(0, 3).map((p) => posix.basename(p)))}.`, data: { items: files } });
+    const consequence = syms[0] ? `Now, when ${syms[0].name} shows up in a stack trace or a code review, you know where it sits and what comes after it.` : '';
+    scenes.push({ kind: 'takeaways', title: 'What this explains', narration: `${consequence} To go further on ${topicLc}, open ${listJoin(files.slice(0, 3).map((p) => fileLabel(files.slice(0, 3), p)))}.`.trim(), data: { lead: consequence || null, items: files.slice(0, 4) } });
+    const quiz = [];
+    if (syms[0]) quiz.push(this.quizItem(rnd, `Which file defines ${syms[0].name}?`, posix.basename(syms[0].file), decoys.concat(files.slice(1).map((p) => posix.basename(p))).filter((x) => x !== posix.basename(syms[0].file)).slice(0, 3), `${syms[0].name} is at ${syms[0].file}:${syms[0].line}.`));
+    if (syms[1]) quiz.push(this.quizItem(rnd, `In this lesson, what comes right after ${syms[0].name}?`, syms[1].name, shuffle(a.files.flatMap((f) => f.symbols.filter((x) => x.kind !== 'variable' && x.name.length > 3).map((x) => x.name)), rnd).filter((x) => !syms.some((s) => s.name === x)).slice(0, 3), `The lesson follows ${listJoin(syms.map((s) => s.name))}, in that order.`));
     return this.finalize({
       id: `topic-${slug(t.title)}`, track: 'custom', kind: 'topic', title: t.title, summary: `A lesson you asked for: ${t.title}.`,
-      objectives: [`Find ${t.title.toLowerCase()} in the code`], keyPoints: files, scenes, quiz: [], deps: this.deps([...files, ...syms.map((s) => s.file)]),
+      objectives: [`Find ${topicLc} in the code`], keyPoints: syms.length ? syms.slice(0, 4).map((s) => `${s.name} — ${s.doc ? shortDoc(s.doc) : `${s.kind} in ${posix.basename(s.file)}`}`) : files, scenes, quiz, deps: this.deps([...files, ...syms.map((s) => s.file)]),
     });
   }
 
@@ -455,10 +567,13 @@ export class Planner {
     const cur = this.cur;
     let lessons = [];
     const push = (l) => { if (l && l.scenes.length >= 2) lessons.push(l); };
-    push(this.overview());
-    push(this.setup());
+    push(projectLesson(this));
+    push(impactLesson(this));
+    const paths = readingPaths(a);
+    paths.slice(0, 3).forEach((path, i) => push(journeyLesson(this, path, i ? 'trace-' + slug(path[0].node.file + '-' + path[0].node.name) : 'flow')));
     push(this.architecture());
-    push(this.flow());
+    push(this.setup());
+    for (const lesson of exampleLessons(this)) push(lesson);
     for (const c of a.concepts) push(this.concept(c));
     const mods = a.modules.filter((m) => !m.test && m.id !== '__other__' && m.id !== '*' && m.loc >= 40).slice(0, 8);
     for (const m of mods) push(this.module(m));
@@ -471,10 +586,11 @@ export class Planner {
     }
     if (includeSkipped) for (const l of lessons) l.skipped = !!o[l.id]?.skip;
     else lessons = lessons.filter((l) => !o[l.id]?.skip);
-    const trackOrder = ['start', 'mechanisms', 'modules', 'custom'];
+    const trackOrder = ['start', 'lab', 'mechanisms', 'modules', 'custom'];
     lessons.sort((x, y) => trackOrder.indexOf(x.track) - trackOrder.indexOf(y.track) || (o[x.id]?.order ?? 999) - (o[y.id]?.order ?? 999));
     const tracks = [
       { id: 'start', title: 'Day one', description: 'What it is, how to run it, and how it fits together.' },
+      { id: 'lab', title: 'Everyday examples', description: 'Experiments with timing, waiting and sharing. These illustrate ideas independently of your project.' },
       { id: 'mechanisms', title: 'How it works', description: 'The mechanisms inside, built as working machines.' },
       { id: 'modules', title: 'Deep dives', description: 'One part at a time, down to the functions.' },
       { id: 'custom', title: 'Your topics', description: 'Lessons you asked for.' },
@@ -499,7 +615,7 @@ export class Planner {
 }
 
 export const FIGURE_NARRATION = {
-  router: (c) => `Picture a rail yard. Every request rolls in on the same track. The router reads where it's headed, throws one switch, and sends it to exactly one handler.${c.labels.filter((l) => l.startsWith('/')).length ? ` Here, the tracks have names like ${listJoin(c.labels.filter((l) => l.startsWith('/')).slice(0, 2).map((l) => `"${l}"`))}.` : ''}`,
+  router: (c) => `Picture a rail yard. Every request rolls in on the same track. The router reads where it's headed, throws one switch, and sends it to exactly one handler.${c.labels.filter((l) => l.startsWith('/') && !/[?=&#]/.test(l)).length ? ` Here, the tracks have names like ${listJoin(c.labels.filter((l) => l.startsWith('/') && !/[?=&#]/.test(l)).slice(0, 2).map((l) => `"${l}"`))}.` : ''}`,
   pipeline: () => `Picture an assembly line. A request passes station after station. Each one can inspect it, change it, or stop it cold. Then the response rides back through the same stations, in reverse.`,
   cache: () => `Picture a small shelf next to a slow warehouse. A request checks the shelf first. A hit comes back instantly. A miss makes the long trip to the warehouse, and the answer goes on the shelf for next time. When the shelf is full, the oldest item falls off.`,
   queue: () => `Picture a conveyor belt. Jobs drop on one end. Workers pick them off the other, one at a time, at their own pace. When work arrives faster than it's done, the belt just gets longer. Nothing breaks.`,

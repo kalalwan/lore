@@ -1,7 +1,7 @@
 {
   "name": "lore-onboard",
   "version": "0.1.0",
-  "description": "Point it at any repo. Get an onboarding course: narrated lesson videos, interactive mechanism figures, code tours, quizzes and Q&A that update as the code changes. Fully local.",
+  "description": "Learn how software works through animated experiments and courses built from a local project.",
   "type": "module",
   "bin": {
     "lore": "bin/lore.js"
@@ -10,12 +10,14 @@
     "node": ">=20"
   },
   "scripts": {
-    "test": "node test/smoke.js"
+    "test": "node test/smoke.js && node test/motion.js && node test/narration.js && node test/traces.js && node test/machines.js && node test/season.js && node test/export.js && node test/story.js && node test/render.js"
   },
   "license": "MIT",
   "files": [
     "bin",
     "src",
-    "web"
+    "web",
+    "LICENSE",
+    "THIRD_PARTY.md"
   ]
 }

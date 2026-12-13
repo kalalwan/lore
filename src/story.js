@@ -5,6 +5,7 @@ import { humanize, listJoin } from './util.js';
 
 export function archetype(a) {
   const ids = new Set(a.concepts.map((c) => c.id));
+  if (a.manifest.bin && a.entries[0]?.why.some(w => /command/.test(w))) return "cli";
   const serverEntry = a.entries.some((e) => e.why.some((w) => /server/.test(w)));
   const deps = (a.manifest.deps || []).join(' ').toLowerCase();
   if (ids.has('routing') || serverEntry || /express|fastify|koa|flask|django|fastapi|gin|echo|actix|axum|rails|spring|nestjs|hapi/.test(deps)) return 'web';

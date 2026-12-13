@@ -1,7 +1,9 @@
-import { makeScene, STAGE, STAGE_DEFS, backdrop, W, H } from './scenes.js';
+import { wrap, H } from './scenes.js';
 import { esc } from './hl.js';
-import { ease, clamp } from './figures.js';
-import { ensureAudio, startMusic, stopMusic, duck, whoosh, chime } from './sound.js';
+import { clamp } from './figures.js';
+import { LiveScore, audioContext } from './audio/live.js';
+import { Film } from './film.js';
+import { captionAt } from './gl/captions.js';
 
 const fmtT = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 const XF = 0.55;
@@ -10,61 +12,41 @@ export const store = {
   set(k, v) { try { localStorage.setItem('lore.' + k, JSON.stringify(v)); } catch {} },
 };
 
-function pickVoice() {
-  if (!('speechSynthesis' in window)) return null;
-  const vs = speechSynthesis.getVoices().filter((v) => /^en/i.test(v.lang));
-  const pref = [/premium/i, /enhanced/i, /^Samantha/, /^Ava/, /^Daniel/, /Google US English/, /Natural/i];
-  for (const re of pref) { const v = vs.find((x) => re.test(x.name)); if (v) return v; }
-  return vs.find((v) => v.localService) || vs[0] || null;
-}
-
-function sentencesOf(text) {
-  const t = String(text || '').replace(/\s+/g, ' ').trim();
-  const out = [];
-  let start = 0, m;
-  const re = /[.!?]+["')\]]?(?=\s+["'(\[]?[A-Z]|$)/g;
-  while ((m = re.exec(t))) { if (/\b(e\.g|i\.e|vs|etc)\.$/i.test(t.slice(Math.max(0, m.index - 4), m.index + 1))) continue; out.push(t.slice(start, m.index + m[0].length).trim()); start = m.index + m[0].length; }
-  if (start < t.length) out.push(t.slice(start).trim());
-  return out.filter(Boolean);
-}
-
 export class Player {
-  constructor(root, lesson, course, { onTime, onScene, onEnd } = {}) {
+  constructor(root, lesson, course, { onTime, onScene, onEnd, onAnswer, scenes, cast, answers } = {}) {
     window.__lorePlayer = this;
     this.root = root; this.lesson = lesson; this.course = course;
-    this.onTime = onTime || (() => {}); this.onScene = onScene || (() => {}); this.onEnd = onEnd || (() => {});
-    this.scenes = lesson.scenes;
+    this.onTime = onTime || (() => {}); this.onScene = onScene || (() => {}); this.onEnd = onEnd || (() => {}); this.onAnswer = onAnswer || (() => {});
+    this.scenes = scenes || lesson.scenes;
+    this.cast = cast || null;
+    this.answers = answers || {};
     this.starts = []; let acc = 0;
     for (const s of this.scenes) { this.starts.push(acc); acc += s.dur; }
     this.total = acc;
     this.hasAudio = this.scenes.some((s) => s.audio?.file);
-    this.audioBase = `/api/projects/${course.id}/audio/`;
+    // an exported site reads recordings from its data folder; the local server serves them from the repo
+    this.audioBase = window.LORE_STATIC ? `${window.LORE_STATIC.data}${course.id}/audio/` : `api/projects/${course.id}/audio/`;
     this.t = 0; this.playing = false; this.cur = -1; this.prev = null;
     this.speed = store.get('speed', 1);
     this.voiceOn = store.get('voiceOn', true);
     this.musicOn = store.get('musicOn', true);
     this.captionsOn = store.get('captions', true);
     this.audios = new Map();
+    this.score = new LiveScore(this.scenes, this.total);
     this.build();
     this.goto(0);
     this.render();
     this.last = performance.now();
     this.raf = requestAnimationFrame(this.tick.bind(this));
-    this.voice = pickVoice();
-    if ('speechSynthesis' in window) speechSynthesis.onvoiceschanged = () => { this.voice = pickVoice(); };
   }
 
   build() {
     const chapters = this.scenes.map((s, i) => `<button class="chap" style="left:${(this.starts[i] / this.total) * 100}%;width:${(s.dur / this.total) * 100}%" data-i="${i}" title="${esc(s.title || s.kind)}"><span></span></button>`).join('');
     this.root.innerHTML = `
       <div class="stage" tabindex="0" aria-label="Lesson video">
-        <svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid meet" role="img" class="stage-svg">
-          <defs>${STAGE_DEFS}</defs>
-          <g class="bg"></g><g class="prev"></g><g class="cur"></g>
-          <rect width="${W}" height="${H}" fill="url(#vignette)" pointer-events="none"/>
-          <g class="ticks"></g>
-        </svg>
-        <div class="caption" aria-live="polite"><div class="cap-line"></div></div>
+        <canvas class="stage-gl" role="img" aria-label="${esc(this.lesson.title || 'Lesson')}"></canvas>
+        <div class="sr-caption" aria-live="polite"></div>
+        <div class="check-ui" hidden></div>
         <button class="bigplay" aria-label="Play"><svg viewBox="0 0 24 24"><path d="M8 5.5v13l11-6.5z"/></svg><span>${this.hasAudio ? 'Play with narration' : 'Play'}</span></button>
       </div>
       <div class="controls">
@@ -78,30 +60,35 @@ export class Player {
         <button class="ctl fs" aria-label="Full screen"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
       </div>`;
     const $ = (s) => this.root.querySelector(s);
-    this.el = { stage: $('.stage'), bg: $('.bg'), prev: $('.prev'), cur: $('.cur'), ticks: $('.ticks'), cap: $('.cap-line'), capBox: $('.caption'), big: $('.bigplay'), play: $('.play'), now: $('.now'), scrub: $('.scrub'), fill: $('.fill'), knob: $('.knob'), tip: $('.hover-tip'), speed: $('.speed'), voice: $('.voice'), music: $('.music'), cc: $('.cc'), fs: $('.fs') };
-    this.el.capBox.hidden = !this.captionsOn;
+    this.el = { canvas: $('.stage-gl'), srCap: $('.sr-caption'), checkUI: $('.check-ui'), stage: $('.stage'), big: $('.bigplay'), play: $('.play'), now: $('.now'), scrub: $('.scrub'), fill: $('.fill'), knob: $('.knob'), tip: $('.hover-tip'), speed: $('.speed'), voice: $('.voice'), music: $('.music'), cc: $('.cc'), fs: $('.fs') };
+    this.makeStage();
     this.el.big.onclick = (e) => { e.stopPropagation(); this.toggle(); };
     this.el.play.onclick = () => this.toggle();
-    this.el.stage.addEventListener('click', () => this.toggle());
+    this.el.stage.addEventListener('click', (e) => { if (!e.target.closest('.check-ui')) this.toggle(); });
     this.el.speed.onclick = () => {
       const opts = [1, 1.25, 1.5, 0.85];
       this.speed = opts[(opts.indexOf(this.speed) + 1) % opts.length];
       store.set('speed', this.speed);
       this.el.speed.textContent = `${this.speed}×`;
       for (const a of this.audios.values()) a.playbackRate = this.speed;
+      if (this.playing && this.musicOn) this.score.play(this.t, this.speed);
     };
+    if (!this.hasAudio) {
+      this.el.voice.disabled = true;
+      this.el.voice.title = 'This lesson has captions only';
+      this.el.voice.setAttribute('aria-pressed',false);
+    }
     this.el.voice.onclick = () => {
       this.voiceOn = !this.voiceOn; store.set('voiceOn', this.voiceOn);
       this.el.voice.setAttribute('aria-pressed', this.voiceOn);
       for (const a of this.audios.values()) a.muted = !this.voiceOn;
-      if (!this.voiceOn && 'speechSynthesis' in window) speechSynthesis.cancel();
     };
     this.el.music.onclick = () => {
       this.musicOn = !this.musicOn; store.set('musicOn', this.musicOn);
       this.el.music.setAttribute('aria-pressed', this.musicOn);
-      if (this.musicOn && this.playing) startMusic(); else stopMusic();
+      if (this.musicOn && this.playing) this.score.play(this.t, this.speed); else this.score.stop();
     };
-    this.el.cc.onclick = () => { this.captionsOn = !this.captionsOn; store.set('captions', this.captionsOn); this.el.cc.setAttribute('aria-pressed', this.captionsOn); this.el.capBox.hidden = !this.captionsOn; };
+    this.el.cc.onclick = () => { this.captionsOn = !this.captionsOn; store.set('captions', this.captionsOn); this.el.cc.setAttribute('aria-pressed', this.captionsOn); this.render(); };
     this.el.fs.onclick = () => { if (document.fullscreenElement) document.exitFullscreen(); else this.root.requestFullscreen?.(); };
     const at = (e) => { const r = this.el.scrub.getBoundingClientRect(); return clamp(((e.clientX - r.left) / r.width) * this.total, 0, this.total); };
     this.el.scrub.addEventListener('pointerdown', (e) => { this.el.scrub.setPointerCapture(e.pointerId); this.scrubbing = true; this.seek(at(e)); });
@@ -117,7 +104,8 @@ export class Player {
     this.el.scrub.addEventListener('pointerup', () => { this.scrubbing = false; });
     this.el.scrub.addEventListener('keydown', (e) => { if (e.key === 'ArrowRight') this.seek(this.t + 5); if (e.key === 'ArrowLeft') this.seek(this.t - 5); });
     this.keys = (e) => {
-      if (e.target.closest('input, textarea, [contenteditable]') || e.metaKey || e.ctrlKey) return;
+      if (e.target.closest('input, textarea, select, [contenteditable]') || e.metaKey || e.ctrlKey || e.altKey) return;
+      if ((e.key === ' ' || e.key === 'Enter') && e.target.closest('button, a, [role=slider]')) return;
       if (e.key === ' ' || e.key === 'k') { e.preventDefault(); this.toggle(); }
       else if (e.key === 'ArrowRight' && !e.target.closest('.scrub')) this.seek(this.t + 5);
       else if (e.key === 'ArrowLeft' && !e.target.closest('.scrub')) this.seek(this.t - 5);
@@ -134,12 +122,11 @@ export class Player {
     const s = this.scenes[i];
     if (!s?.audio?.file) return null;
     if (!this.audios.has(i)) {
-      const a = new Audio(this.audioBase + encodeURIComponent(s.audio.file));
+      const a = new Audio(window.LORE_AUDIO?.[s.audio.file] || this.audioBase + encodeURIComponent(s.audio.file));
       a.preload = 'auto';
       a.playbackRate = this.speed;
       a.muted = !this.voiceOn;
-      a.onplay = () => duck(true);
-      a.onpause = a.onended = () => { a._pending = false; duck(false); };
+      a.onpause = a.onended = () => { a._pending = false; };
       a.onerror = () => { a._bad = true; a._pending = false; };
       this.audios.set(i, a);
     }
@@ -151,40 +138,41 @@ export class Player {
 
   goto(i) {
     if (this.cur >= 0 && this.cur !== i) {
-      this.prev = { i: this.cur, r: this.r };
       const a = this.audios.get(this.cur);
       if (a) a.pause();
-      if ('speechSynthesis' in window) speechSynthesis.cancel();
-      if (this.playing) whoosh();
     }
     this.cur = i;
     const sc = this.scenes[i];
-    try { this.r = makeScene(sc, { pal: STAGE, course: this.course, dur: sc.dur }); } catch (e) { console.error(e); this.r = { static: '', frame: () => `<text x="72" y="140" class="sx-h2">${esc(sc.title || '')}</text>` }; }
-    this.el.ticks.innerHTML = this.scenes.map((_, j) => `<rect x="${W - 72 - (this.scenes.length - j) * 26}" y="40" width="20" height="4" rx="2" fill="${j === i ? STAGE.hl : j < i ? 'rgba(247,192,74,.45)' : 'rgba(150,180,240,.25)'}"/>`).join('');
     this.caption = null;
     this.audioFor(i);
     this.audioFor(i + 1);
-    this.spoke = false;
+    this.checkFor = null;
+    this.showCheck(false);
+    this.root.classList.toggle('paper', sc.kind === 'machine');
     this.onScene(i, sc);
   }
 
-  captionAt(sc, lt) {
-    const lead = sc.lead || 0;
-    let sents = sc.audio?.sentences;
-    if (!sents?.length) {
-      const parts = sentencesOf(sc.narration);
-      const total = parts.reduce((x, p) => x + p.length, 0) || 1;
-      const span = Math.max(1, sc.dur - lead - 0.6);
-      let acc = 0;
-      sents = parts.map((p) => { const s = { text: p, start: (acc / total) * span }; acc += p.length; s.end = (acc / total) * span; return s; });
+  // The film canvas: built once per player, sized to the element, at most 1920×1080.
+  makeStage() {
+    try {
+      this.stage = new Film(this.el.canvas, { width: 1280, height: 720, base: '' });
+    } catch (e) {
+      this.el.stage.classList.add('no-gl');
+      this.el.stage.insertAdjacentHTML('beforeend', `<p class="gl-missing">${esc(e.message)}</p>`);
+      this.stage = null;
+      return;
     }
-    const la = lt - lead;
-    let idx = sents.findIndex((s, i) => la < (sents[i + 1]?.start ?? Infinity));
-    if (idx < 0) idx = sents.length - 1;
-    const s = sents[Math.max(0, idx)];
-    const words = s.text.split(/\s+/);
-    const k = clamp((la - s.start) / Math.max(0.3, s.end - s.start), 0, 1);
-    return { idx, words, said: la < 0 ? 0 : Math.ceil(k * words.length) };
+    this.stage.load(this.scenes, this.course, { interactive: true });
+    const fit = () => {
+      const r = this.el.stage.getBoundingClientRect();
+      const dpr = Math.min(2, window.devicePixelRatio || 1);
+      const w = Math.min(1920, Math.max(320, Math.round(r.width * dpr)));
+      const h = Math.round((w * 9) / 16);
+      if (this.stage && (w !== this.stage.canvas.width || h !== this.stage.canvas.height)) { this.stage.resize(w, h); this.render(); }
+    };
+    this.ro = new ResizeObserver(fit);
+    this.ro.observe(this.el.stage);
+    this.stage.init().then(() => { this.stageReady = true; fit(); this.render(); });
   }
 
   render() {
@@ -192,33 +180,16 @@ export class Player {
     if (i !== this.cur) this.goto(i);
     const sc = this.scenes[i];
     const lt = this.t - this.starts[i];
-    this.el.bg.innerHTML = backdrop(this.t);
-    const p = clamp(lt / sc.dur, 0, 1);
-    const cam = `translate(640 360) scale(${(1 + 0.022 * ease(p)).toFixed(4)}) translate(${(-640 + Math.sin(this.t * 0.11) * 6).toFixed(1)} ${(-360 + Math.cos(this.t * 0.09) * 4).toFixed(1)})`;
-    const fade = ease(clamp(lt / XF, 0, 1));
-    let body = '';
-    try { body = this.r.static + this.r.frame(lt); } catch (e) { console.error(e); }
-    this.el.cur.setAttribute('transform', cam);
-    this.el.cur.setAttribute('opacity', fade.toFixed(3));
-    this.el.cur.innerHTML = body;
-    if (this.prev && lt < XF && this.prev.i !== i) {
-      const ps = this.scenes[this.prev.i];
-      let pb = '';
-      try { pb = this.prev.r.static + this.prev.r.frame(ps.dur); } catch {}
-      this.el.prev.setAttribute('opacity', (1 - fade).toFixed(3));
-      this.el.prev.setAttribute('transform', `translate(640 360) scale(${(1.022 + 0.05 * fade).toFixed(4)}) translate(-640 -360)`);
-      this.el.prev.innerHTML = pb;
-    } else if (this.el.prev.innerHTML) { this.el.prev.innerHTML = ''; }
+    const cap = captionAt(sc, lt);
+    if (this.stage && this.stageReady) {
+      try { this.stage.frame(this.t, { frame: Math.floor(this.t * 60), caption: this.captionsOn && !this.root.classList.contains('checking') ? cap : null, live: true }); } catch (e) { console.error(e); }
+    }
+    const key = cap ? `${i}:${cap.idx}` : '';
+    if (cap && this.caption !== key) { this.caption = key; this.el.srCap.textContent = cap.words.join(' '); }
     const k = this.t / this.total;
     this.el.fill.style.width = `${k * 100}%`;
     this.el.knob.style.left = `${k * 100}%`;
     this.el.now.textContent = fmtT(this.t);
-    if (this.captionsOn) {
-      const c = this.captionAt(sc, lt);
-      const key = `${i}:${c.idx}`;
-      if (this.caption !== key) { this.caption = key; this.el.cap.innerHTML = c.words.map((w) => `<span>${esc(w)}</span>`).join(' '); this.capEls = [...this.el.cap.children]; this.el.cap.classList.remove('in'); void this.el.cap.offsetWidth; this.el.cap.classList.add('in'); }
-      if (this.capSaid !== `${key}:${c.said}`) { this.capSaid = `${key}:${c.said}`; this.capEls.forEach((el, j) => { el.classList.toggle('said', j < c.said); el.classList.toggle('now', j === c.said - 1); }); }
-    }
     this.onTime(this.t, i);
   }
 
@@ -241,11 +212,21 @@ export class Player {
         if (!a.paused && !a.ended && a.currentTime > 0) this.t = Math.max(this.t, this.starts[i] + lead + a.currentTime);
         else this.t += dt * this.speed;
       } else {
-        if (!a && this.voiceOn && !this.spoke && lt >= 0.3 && 'speechSynthesis' in window) this.speak(sc);
+        // no recording for this scene: captions carry it (lore never falls back to the browser's robotic voice)
         const end = this.starts[i] + sc.dur;
         let nt = this.t + dt * this.speed;
-        if (this.speaking && nt >= end - 0.05) { this.hold = (this.hold || 0) + dt; if (this.hold < 8) nt = end - 0.05; } else this.hold = 0;
         this.t = nt;
+      }
+      const sc2 = this.scenes[this.cur];
+      if (sc2.kind === 'check' && !this.isAnswered(this.cur)) {
+        const end = this.starts[this.cur] + sc2.dur - 0.05;
+        if (this.t >= end) { this.t = end; this.showCheck(true); }
+      }
+      // keep the score in step with the lesson clock: hold it while a check waits, re-sync if it drifts
+      const waiting = this.root.classList.contains('checking') && this.el.checkUI.classList.contains('waiting');
+      if (this.musicOn && this.score.buffer) {
+        if (waiting) this.score.stop();
+        else if (!this.score.playing || Math.abs(this.score.position() - this.t) > 0.35) this.score.play(this.t, this.speed);
       }
       if (this.t >= this.total) { this.t = this.total - 0.001; this.pause(); this.render(); this.onEnd(); }
       else this.render();
@@ -253,48 +234,63 @@ export class Player {
     this.raf = requestAnimationFrame(this.tick.bind(this));
   }
 
-  speak(sc) {
-    this.spoke = true;
-    const u = new SpeechSynthesisUtterance(sc.narration);
-    if (this.voice) u.voice = this.voice;
-    u.rate = Math.min(2, 1.02 * this.speed);
-    this.speaking = true;
-    u.onend = u.onerror = () => { this.speaking = false; };
-    speechSynthesis.cancel();
-    speechSynthesis.speak(u);
+  isAnswered(i) { const q = this.scenes[i]?.data?.quiz; return q != null && this.answers[q] != null; }
+  // The check waits for an answer. Options are real buttons over the stage, so they work in full screen and from the keyboard.
+  showCheck(waiting = false) {
+    const sc = this.scenes[this.cur];
+    this.root.classList.toggle('checking', sc?.kind === 'check');
+    if (sc?.kind !== 'check') { this.el.checkUI.hidden = true; this.el.checkUI.innerHTML = ''; this.checkFor = null; return; }
+    const d = sc.data;
+    const a = this.answers[d.quiz];
+    const key = `${this.cur}:${a ?? ''}:${waiting}`;
+    if (this.checkFor === key) return;
+    this.checkFor = key;
+    // Over the picture on wide screens; under it on phones, where the stage is too small to hold the options.
+    const narrow = window.matchMedia('(max-width: 700px)').matches;
+    if (narrow && this.el.checkUI.parentElement === this.el.stage) this.el.stage.after(this.el.checkUI);
+    else if (!narrow && this.el.checkUI.parentElement !== this.el.stage) this.el.stage.append(this.el.checkUI);
+    this.el.checkUI.hidden = false;
+    this.el.checkUI.classList.toggle('waiting', waiting && a == null);
+    this.el.checkUI.classList.toggle('answered', a != null);
+    // sit just under the question drawn on the stage (same wrapping as the check scene)
+    const qLines = Math.min(3, wrap(d.q, 36).length);
+    this.el.checkUI.style.top = `${(((170 + (qLines - 1) * 58 + 34) / H) * 100).toFixed(1)}%`;
+    this.el.checkUI.innerHTML = `<div class="ck-opts" role="group" aria-label="${esc(d.q)}">${d.options.map((o, j) => `<button class="ck-opt ${a == null ? '' : j === d.answer ? 'is-answer' : j === a ? 'is-picked' : ''}" data-o="${j}" ${a != null ? 'disabled' : ''}><b>${String.fromCharCode(65 + j)}</b><span>${esc(o)}</span></button>`).join('')}</div>${a != null ? `<div class="ck-foot"><p class="ck-explain"><b>${a === d.answer ? 'Right.' : 'Not quite.'}</b> ${esc(d.explain || '')}</p><button class="ck-go">Continue</button></div>` : waiting ? '<p class="ck-hint">Pick an answer to continue</p>' : ''}`;
+    this.el.checkUI.querySelectorAll('.ck-opt').forEach((b) => (b.onclick = (e) => { e.stopPropagation(); this.answers[d.quiz] = Number(b.dataset.o); this.onAnswer(d.quiz, Number(b.dataset.o)); this.checkFor = null; this.showCheck(); }));
+    const go = this.el.checkUI.querySelector('.ck-go');
+    if (go) { go.onclick = (e) => { e.stopPropagation(); this.el.checkUI.hidden = true; this.root.classList.remove('checking'); if (!this.playing) this.play(); }; if (waiting) go.focus({ preventScroll: true }); }
+    if (waiting && a == null) this.el.checkUI.querySelector('.ck-opt')?.focus({ preventScroll: true });
   }
 
   play() {
     if (this.t >= this.total - 0.05) this.seek(0);
-    ensureAudio();
-    if (this.musicOn) startMusic();
+    audioContext();
     this.playing = true;
     this.root.classList.add('playing', 'started');
-    chime(this.cur === 0 ? 72 : 76);
+    if (this.musicOn) { if (this.score.buffer) this.score.play(this.t, this.speed); else this.score.ready.then(() => { if (this.playing && this.musicOn) this.score.play(this.t, this.speed); }); }
   }
   pause() {
     this.playing = false;
     this.root.classList.remove('playing');
     for (const a of this.audios.values()) a.pause();
-    if ('speechSynthesis' in window) speechSynthesis.cancel();
-    this.speaking = false; this.spoke = false;
-    stopMusic();
+    this.score.stop();
   }
   toggle() { this.playing ? this.pause() : this.play(); }
   seek(t) {
     for (const a of this.audios.values()) a.pause();
-    if ('speechSynthesis' in window) speechSynthesis.cancel();
-    this.speaking = false; this.spoke = false;
     this.t = clamp(t, 0, this.total - 0.01);
-    this.prev = null;
+    this.root.classList.toggle("started", this.t > 0 || this.playing);
+
+    if (this.playing && this.musicOn) this.score.play(this.t, this.speed);
     this.render();
   }
   seekScene(i) { this.seek(this.starts[i] + 0.01); }
   destroy() {
     cancelAnimationFrame(this.raf);
+    this.ro?.disconnect();
+    if (this.stage) { this.stage.dispose(); this.stage = null; }
     document.removeEventListener('keydown', this.keys);
     for (const a of this.audios.values()) { a.pause(); a.src = ''; }
-    if ('speechSynthesis' in window) speechSynthesis.cancel();
-    stopMusic();
+    this.score.stop();
   }
 }

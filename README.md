@@ -1,96 +1,124 @@
-# lore
+# Lore
 
-Point it at any repository and get an onboarding course: story-driven lesson videos with recorded voice-over, mechanism figures you can watch move, code tours, quizzes and a Q&A that answers from the code. You direct the curriculum from the terminal in plain words. When the code changes, only the scenes that show the changed code are rewritten and re-voiced.
+**Two people tap Like. Why does the number only go up by one?** Watch the two phones read, add and save. Then change when the second phone starts. Half a second can change the answer.
 
-Everything runs on your machine. No accounts, no API keys, no network calls except to a local model server if you have one.
+![Visual lab with the missing like experiment](docs/images/studio-lesson.png)
 
-## Install
+## Try this checkout
 
-Requires Node.js 20 or newer. There are no dependencies to install.
-
-```sh
-cd ~/Desktop/lore
-./install.sh          # links the `lore` command onto your PATH
-```
-
-(`install.sh` runs `npm link`. If you'd rather not, use `node ~/Desktop/lore/bin/lore.js` wherever this README says `lore`.)
-
-## Use it
+With Node.js 20 or newer, run these commands from this folder.
 
 ```sh
-git clone https://github.com/pallets/flask
-cd flask
-lore
+node bin/lore.js studio                              # interactive films
+node bin/lore.js studio --dir /path/to/project       # include a project map
+node bin/lore.js studio --experiment docs/lemonade.json
+node bin/lore.js --dir /path/to/project              # guided terminal menu
 ```
 
-The terminal flow shows what it found, asks who writes the script (a local model or the built-in writer) and who narrates (studio voice, macOS voice, or none), then shows the course it would make and lets you direct it in plain words:
+In the visual lab, play a short film, change one variable and run the experiment. Try a delay of 2.5 seconds, then 3.5. Explore a growing line or see what happens when two names share one box. **Ask an agent** drafts a request based on your choices. You decide what to send.
 
-```
-◆  Course plan  14 lessons · about 19 min
-│  Day one
-│    1   The big picture                               1:40
-│    2   Get it running                                0:42
-│  ...
-◆  What should change?
-│  › skip deep dives, add a lesson on how blueprints are registered; audience is new backend hires
+With a project, **The ripple effect** starts with a price change at a lemonade stand. It then follows actual connections between files in the project. Pick another starting file to see where you might need to check for side effects.
+
+![Ripple experiment following possible effects through a project](docs/images/studio-ripple.png)
+
+[Make a film from your own observations or author an animation](docs/MOTION.md). A lab is a single offline HTML file. The full course also includes a transcript, checks, progress, optional narration and a separate source inspector. The built-in writer runs locally without a model.
+
+## Build a course
+
+Choose **Build a course** in the terminal. Review the proposed lessons, describe any changes in plain language and press Enter on an empty line to approve. To link the `lore` command on your machine, run `./install.sh` from this checkout. Substitute `node bin/lore.js` to run the commands below from this checkout.
+
+## Share it with your team
+
+**As a website.** `lore export` writes the course as a static site (lessons, voice, code view, search
+and Ask the code all work without a server). Put the folder on any static host.
+
+```sh
+lore export --out course-site      # add --preview to check it locally first
 ```
 
-Press enter on an empty line to approve. `undo`, `reset` and `help` work too. Your choices are saved to `.lore/curriculum.json` and every later update respects them. Run `lore plan` any time to revise them.
+Exported sites include your source files so the code view works. Pass `--no-source` to omit full files, motion excerpts and source text chunks from search. Review lessons and symbol metadata before publishing a private project.
+
+## Using the course
+
+![Course browser with a lesson queue, progress and links to definitions](docs/images/studio-course.png)
+
+- **Explore the project.** Begin with how the pieces fit together. Use the Visual lab link to change the inputs to an experiment. Everyday examples teach general concepts independently of your project.
+- **Check an explanation.** The Code tab pauses playback and opens related lines where available. Notes includes an editable request for your coding agent in animated lessons.
+- **Navigate.** Select a transcript timestamp to replay a scene. Use `[` and `]` to step between scenes, Space to pause, ⌘K or Ctrl+K to search, and `/` to ask about the code.
+
+Lore matches possible calls using symbols and resolved imports. The scanner reads files without running them. Actual execution depends on inputs, branches and callbacks. A connection shows where to investigate. Confirm the behavior using a real example.
+
+## Commands
 
 | Command | What it does |
 |---|---|
 | `lore` | Guided flow. Run it again in the same repo to open, update or rebuild the course. |
-| `lore plan` | Review the curriculum: skip, add, rename, reorder lessons; set audience, focus and tone. |
-| `lore update` | Re-reads the repo and re-renders only the scenes whose code changed. |
-| `lore build [--full]` | Builds without questions. `--full` starts from scratch. |
-| `lore serve` | Opens the web app with every course on this machine. |
-| `lore hook` | Installs git hooks so lessons update after each commit and merge. |
-| `lore list` | Lists courses on this machine. |
+| `lore studio` | Create an offline visual lab. Add `--dir` for project examples and `--experiment` for a comparison report. |
+| `lore plan` | Review the curriculum: skip, add, rename and reorder lessons; set audience, focus and tone. |
+| `lore build [--full]` | Build without questions. `--full` starts from scratch. |
+| `lore update` | Re-read the repo and redo only the scenes whose code changed. |
+| `lore serve` | Open the web app with every course on this machine. |
+| `lore export` | Write the course as a static website. |
+| `lore render [lesson…]` | Render lessons as 1080p60 MP4 videos with narration, score and captions. Needs Chrome and ffmpeg. `--stills` renders four stills per lesson to check first. |
+| `lore hook` | Install git hooks so lessons update after each commit and merge. |
+| `lore connect` / `models` / `disconnect` | Connect a model, list connected models, remove a saved key. |
+| `lore list` | List courses on this machine. |
 
-Options: `--model <name>`, `--no-model`, `--voice kokoro|say|espeak[:voice]`, `--no-voice`, `--port <n>`, `--no-open`, `--dir <path>`.
+Options: `--model <name>`, `--provider <id>`, `--no-model`, `--voice <narrator>`,
+`--no-voice`, `--out <dir>`, `--no-source`, `--preview`, `--stills`, `--fps <n>`, `--size <WxH>`,
+`--no-captions`, `--no-music`, `--port <n>`,
+`--no-open`, `--dir <path>`. Run `lore --help` for details.
 
 ## Voice-over
 
-lore records narration to audio files in `.lore/audio/`, one per scene, and the player syncs pictures and karaoke captions to it.
+The studio and course builder use Kokoro on your computer. The first narrated build needs an internet connection to download the voice model. Playback then works offline. Heart (`af_heart`) is the default. Try `--voice af_bella`, `--voice bf_emma` or `--voice af_nicole` to change the delivery.
 
-- **Studio voice (Kokoro)**: a neural voice that runs locally. lore offers to install it (about 800 MB including the model, one time, into `~/.lore/engines`). Voices: Heart, Michael, Emma, George, Bella, Fenrir.
-- **macOS voice**: uses `say`. Download an Enhanced or Premium voice (System Settings → Accessibility → Spoken Content) and lore picks it first.
-- **None**: captions, music and sound design only.
+Studio records one take per thought and adjusts the chapter length to fit it. **Save film** captures the narration and captions together. If you change a script, the lab drops the mismatched recording. Use **+ Voice** to attach your own recording to an unvoiced film. Pass `--no-voice` for a quick captions-only build.
 
-Audio is cached by the exact sentence and voice, so a line is never recorded twice.
+Recordings are cached by script and narrator. For course-specific pronunciations, set `pronounce` in `.lore/story.json`.
 
-## Better narration with a local model (optional)
+## Connect a model (optional)
 
-Without a model, lore writes narration from the code itself: names, doc comments, imports and call sites. It's accurate but plain.
+Without a model, lore writes narration from the code itself: names, doc comments, imports and call
+sites, plus its written teaching notes. It's accurate but plain. With a model, lore rewrites each
+scene's narration, adds quiz questions, invents machines for mechanisms it
+doesn't know yet, and Ask the code answers in sentences with citations. Anything a model writes is
+checked before it is used.
 
-With a local model it rewrites each lesson's narration and key points, adds quiz questions, and the "Ask the code" panel answers in sentences with citations. lore finds these automatically:
+| Provider | How | What leaves your machine |
+|---|---|---|
+| **Ollama** | Install from ollama.com, then `ollama pull qwen2.5-coder:7b` | Nothing |
+| LM Studio, llama.cpp, vLLM, Jan | Start the server; lore finds it on its default port | Nothing |
+| **Anthropic**, **OpenAI**, **Google Gemini**, **OpenRouter** | `lore connect`, then paste an API key | The code excerpts each lesson shows, its draft narration and your curriculum notes, when lessons are written; your question and matching excerpts when you use Ask the code |
+| Any OpenAI-compatible API | Base URL and key | Same as above |
 
-- **Ollama** (recommended): `ollama pull qwen2.5-coder:7b`, then make sure the Ollama app is running.
-- **LM Studio**, **llama.cpp server**, **Jan**, **vLLM** on their default local ports.
-- Any OpenAI-compatible server: `LORE_OPENAI_BASE=http://127.0.0.1:9000/v1 lore`.
-
-## The web app
-
-- **Course page**: tracks drawn as a route, what to watch next, setup commands, and a feed of what changed in the code and which lessons it touched.
-- **Lessons**: a cinematic player rendered live from the lesson's storyboard, with recorded voice-over, a generated score and sound design, karaoke captions, chapters, speed, full screen and keyboard controls (space, ←/→, [ ], c, m, f) are there. The side panel shows the transcript or the full file around the code on screen, with a link to open it in your editor.
-- **Mechanism figures**: caches, queues, rate limiters, pools, middleware pipelines, routers, events, retries, state machines, parsers, auth gates, storage, schedulers, CLIs and concurrency, each drawn as a small isometric machine driven by a deterministic model (any frame can be rendered from its time alone). Numbers and names come from the repo when lore can find them, like a cache size or route paths.
-- **Architecture map**, **code browser** with outlines, **⌘K** search over lessons, files and functions, and **Ask the code** (press `/`).
-- Progress is saved in the browser. If a lesson you finished changes, it is flagged so you can rewatch it.
+Keys are never stored in a course or a repo. lore reads them from an environment variable first
+(`ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `GEMINI_API_KEY`, `OPENROUTER_API_KEY`, `LORE_API_KEY`), then
+the macOS Keychain, then `~/.lore/keys.json` (readable only by you).
 
 ## How it works
 
-1. **Read**: walks the repo (respecting `.gitignore`), detects 60+ languages, extracts functions, classes and types, resolves imports into a file graph, and groups files into the parts of the codebase.
-2. **Find mechanisms**: scores files and symbols for 15 mechanisms and pulls real parameters and labels from the code.
-3. **Plan**: builds tracks (Day one, How it works, Deep dives) and a storyboard per lesson: scenes, narration, code anchors with line highlights, quiz.
-4. **Narrate** (optional): a local model rewrites each lesson; output is validated and falls back to the built-in draft if it doesn't hold up.
-5. **Voice**: each scene's narration is recorded and its length sets the scene's timing.
-6. **Update**: every scene stores a fingerprint of what it shows (kind, title, code lines, figure parameters, rounded counts). On `lore update` (or after each commit, with the hook) scenes with a known fingerprint keep their narration and audio; only new fingerprints are rewritten by the model and re-recorded. The pictures are rendered live from data, so there are no video files to re-encode. Lessons are labelled with what changed, for example "parseQuery changed" or "maxSize 100 → 500", and the changed chapters are marked in the player. See HANDOFF.md for the full design.
+1. **Read.** Walk the repo (respecting `.gitignore`), detect 60+ languages, extract symbols and imports, and group files into the parts of the codebase.
+2. **Find mechanisms.** Score files for 15 mechanisms (routing, caching, queues, auth, ...) and pull real parameters and names from the code.
+3. **Plan.** Build tracks and a storyboard per lesson as teaching moves. Imagine a machine for each mechanism. Write a beat sheet where each lesson's idea, story, place and check sit in one row, and let a critic fix rows that disagree.
+4. **Write and voice.** Optionally let a model rewrite the narration, then record it.
+5. **Update.** On `lore update` (or after each commit, with `lore hook`), scenes whose fingerprint is unchanged keep their narration and audio. Pictures are drawn live in the browser from data, so there are no video files to re-render unless you ask `lore render` for them.
 
-Output lives in `<repo>/.lore/` and is added to `.git/info/exclude`, so it never shows up in `git status`. A list of courses lives in `~/.lore/`.
+Everything lore writes lives in `<repo>/.lore/`, which is added to `.git/info/exclude` so it never
+shows up in `git status`. The list of courses lives in `~/.lore/`. For the design in depth, see
+[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md); for the teaching engine, [TEACHING.md](TEACHING.md).
 
 ## Limits
 
-- Symbol and import extraction is pattern-based, not a compiler. It works across languages but can miss unusual syntax.
-- Mechanism detection is heuristic. Weak signals are dropped rather than shown.
-- The studio voice downloads its model from Hugging Face on first use.
-- Videos play in the app; there is no MP4 export yet.
+- Symbol and import extraction is pattern-based, not a compiler. It can miss unusual syntax. The largest repo tried so far is Django.
+- Mechanism detection is heuristic, and some repos get an odd mechanism lesson.
+- Built-in narration is accurate but plain; a model makes it much better.
+- The player uses Canvas 2D in a modern browser. MP4 export with `lore render` needs Chrome or Chromium and ffmpeg.
+- Story mode (a narrative telling of each lesson) is paused for now; `LORE_STORIES=1` brings it back for experiments.
+- Tested on macOS and Linux. Windows is untested.
+
+## License
+
+[MIT](LICENSE). Bundled fonts and the optional voice model have their own licenses, listed in
+[THIRD_PARTY.md](THIRD_PARTY.md). The machine drawings follow the craft rules of
+[Anatomy](https://github.com/wheresryan22/anatomy).

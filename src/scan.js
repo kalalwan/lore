@@ -49,6 +49,15 @@ const BINARY_EXT = /\.(png|jpe?g|gif|webp|ico|svg|bmp|tiff?|pdf|zip|gz|tgz|bz2|x
 
 const MAX_READ = 400_000;
 
+// A folder written by `lore export` carries this marker. Its files are a copy of the course, not code,
+// so they are never read as part of the repo (an export inside the repo would otherwise teach itself).
+export const EXPORT_MARKER = '.lore-export';
+function dropExports(paths) {
+  const roots = paths.filter((p) => p === EXPORT_MARKER || p.endsWith('/' + EXPORT_MARKER)).map((p) => p.slice(0, -EXPORT_MARKER.length));
+  if (!roots.length) return paths;
+  return paths.filter((p) => !roots.some((r) => (r ? p.startsWith(r) : true)));
+}
+
 function gitFiles(root) {
   try {
     const out = execFileSync('git', ['ls-files', '-co', '--exclude-standard', '-z'], {
@@ -77,6 +86,20 @@ function walk(root) {
   return out;
 }
 
+// A remote URL can carry credentials (https://user:token@host/...). Never keep them.
+export function cleanRemote(url) {
+  return String(url || '').replace(/^(https?:\/\/)[^@/]+@/i, '$1');
+}
+
+/** A browsable https URL for a remote (GitHub, GitLab, Bitbucket and the like), or null. */
+export function webRemote(url) {
+  const u = cleanRemote(url).trim();
+  let m = u.match(/^git@([^:]+):(.+?)(?:\.git)?$/) || u.match(/^ssh:\/\/git@([^/:]+)(?::\d+)?\/(.+?)(?:\.git)?$/);
+  if (m) return `https://${m[1]}/${m[2]}`;
+  m = u.match(/^https?:\/\/([^/]+)\/(.+?)(?:\.git)?\/?$/);
+  return m ? `https://${m[1]}/${m[2]}` : null;
+}
+
 export function gitInfo(root) {
   const run = (args) => {
     try { return execFileSync('git', args, { cwd: root, stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim(); } catch { return ''; }
@@ -89,7 +112,7 @@ export function gitInfo(root) {
     branch: run(['rev-parse', '--abbrev-ref', 'HEAD']),
     subject: run(['log', '-1', '--format=%s']),
     date: run(['log', '-1', '--format=%cI']),
-    remote: run(['config', '--get', 'remote.origin.url']),
+    remote: cleanRemote(run(['config', '--get', 'remote.origin.url'])),
     commits: Number(run(['rev-list', '--count', 'HEAD'])) || 0,
   };
 }
@@ -107,7 +130,7 @@ function isBinary(buf) {
 }
 
 export function scan(root, { onProgress } = {}) {
-  let paths = gitFiles(root) || walk(root);
+  let paths = dropExports(gitFiles(root) || walk(root));
   paths = paths
     .map((p) => p.split(sep).join('/'))
     .filter((p) => !p.split('/').some((seg) => IGNORE_DIRS.has(seg)) && !IGNORE_FILE.test(p) && !BINARY_EXT.test(p));
