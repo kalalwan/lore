@@ -2,7 +2,7 @@
 // A frame samples properties by absolute time. Rendering never executes a script.
 import { mix, unit, ramp, curve, layer, stroke, disk, trace, pulse, label, paper, white, blue } from './geometry.js';
 
-const shapes=new Set(['value','label','dot','page','box','ring','heart','wire','packet','camera']);
+const shapes=new Set(['emblem','value','label','dot','page','box','ring','heart','wire','packet','camera']);
 const defaults={x:0,y:0,scale:1,angle:0,opacity:1,r:42,w:160,h:80,color:white,
   size:36,text:'',caption:'',draw:1,glow:0,bend:0,fill:'#0a111b',progress:0};
 const finite=n=>typeof n==='number' && Number.isFinite(n);
@@ -158,6 +158,21 @@ function paint(c,o) {
     const halo=c.createRadialGradient(0,0,0,0,0,r*2.75+1);
     halo.addColorStop(0,color+'80');halo.addColorStop(1,color+'00');
     layer(c,o.glow,()=>{ c.fillStyle=halo;c.fillRect(-3*r,-3*r,6*r,6*r); });
+  }
+  if(o.kind==='emblem'){
+    c.save();c.scale(r/84,r/84);
+    c.strokeStyle=color;c.lineWidth=4;c.lineCap='round';c.lineJoin='round';
+    // Local vector artwork. A plan may choose an illustration by name.
+    const paths=new Map([
+      ['parcel','M-68 -36L0 -67L68 -36V36L0 69L-68 36Z M-68 -36L0 -4L68 -36 M0 -4V69 M-34 -51L34 -20V11'],
+      ['ticket','M-76 -43H76V-16A16 16 0 0 0 76 16V43H-76V16A16 16 0 0 0 -76 -16Z M35 -41V-29M35 -15V-5M35 9V19M35 32V42 M-21 -24L-14 -7L5 -6L-9 6L-5 24L-21 14L-37 24L-33 6L-47 -6L-28 -7Z'],
+      ['flower','M0 74V-5 M0 70Q-42 68 -50 32Q-10 29 0 70 M0 49Q45 49 52 15Q15 15 0 49 M0 -44C-36 -100 36 -100 0 -44C60 -80 60 -9 10 -33C70 1 10 28 0 -22C-8 35 -72 -6 -11 -32C-68 -5 -60 -84 0 -44Z'],
+      ['pages','M-56 -64H29L58 -35V64H-56Z M29 -64V-35H58 M-34 -14H33M-34 7H14M-34 28H33'],
+      ['folder','M-70 45V-49H-13L6 -30H64V-13M-70 45H63L79 -13H-54Z M-25 5H18'],
+      ['print','M-44 -30V-64H44V-30 M-46 38H-69V-30H69V38H46 M-44 10H44V65H-44Z M-26 30H26M-26 46H12M41 -11H49'],
+    ]);
+    c.stroke(new Path2D(paths.get(o.caption)||paths.get('parcel')));
+    c.restore();return;
   }
   if(o.kind==='page') paper(c,0,0,r,color);
   if(o.kind==='dot') disk(c,[0,0],r,color);

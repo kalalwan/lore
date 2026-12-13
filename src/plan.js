@@ -1,5 +1,6 @@
 import { readingPaths } from './traces.js';
-import { projectLesson, impactLesson, journeyLesson, exampleLessons } from './visual.js';
+import { installedPlan } from './director.js';
+import { directedLesson, projectLesson, impactLesson, journeyLesson, exampleLessons } from './visual.js';
 import { posix } from 'node:path';
 import { humanize, listJoin, plural, wordsDuration, seeded, shuffle, truncate, sha1, slug } from './util.js';
 import { CONCEPTS } from './concepts.js';
@@ -63,6 +64,7 @@ export const fingerprint = (s) => sha1(JSON.stringify([s.kind, s.title, stable(s
 export class Planner {
   constructor(a, curriculum = {}) {
     this.a = a;
+    this.directed = installedPlan(a);
     this.cur = curriculum || {};
     this.fileBy = new Map(a.files.map((f) => [f.path, f]));
     this.texts = a._texts;
@@ -228,16 +230,29 @@ export class Planner {
     review(lesson, { a: this.a, arch: this.arch, audience: this.cur?.direction?.audience, durOf: sceneDuration });
     for (const sc of lesson.scenes) { sc.dur = sceneDuration(sc); sc.fp = fingerprint(sc); }
     lesson.duration = Math.round(lesson.scenes.reduce((a, s) => a + s.dur, 0));
-    lesson.generatedBy = 'lore-heuristic';
+    lesson.generatedBy = lesson.id.startsWith('guided-') ? 'lesson-plan' : 'lore-heuristic';
     lesson.transcript = lesson.scenes.map((s) => s.narration).join(' ');
     return lesson;
   }
 
   quizItem(rnd, q, correct, distractors, explain) {
-    const opts = [...new Set([correct, ...distractors.filter((d) => d && d !== correct)])].slice(0, 4);
+    correct = String(correct ?? '').trim();
+    if (!correct) return null;
+    const alternatives = distractors.map(d => String(d ?? '').trim()).filter(Boolean);
+    const opts = [...new Set([correct, ...alternatives])].slice(0, 4);
     if (opts.length < 2) return null;
     const shuffled = shuffle(opts, rnd);
     return { q, options: shuffled, answer: shuffled.indexOf(correct), explain };
+  }
+
+  docQuiz(rnd, symbols) {
+    const subject = symbols.find(s => shortDoc(s.doc));
+    if (!subject) return null;
+    const alternatives = this.a.files.flatMap(f => f.symbols
+      .filter(s => s.doc && s.name !== subject.name)
+      .map(s => shortDoc(s.doc))).filter(Boolean);
+    return this.quizItem(rnd, `What does ${subject.name} do?`, shortDoc(subject.doc),
+      shuffle(alternatives, rnd), `From its documentation in ${subject.file}.`);
   }
 
   mods() { return this.a.modules.filter((m) => !m.test && m.id !== '__other__'); }
@@ -463,8 +478,8 @@ export class Planner {
     if (paramEntries[0]) {
       const [k, v] = paramEntries[0];
       quiz.push(this.quizItem(rnd, `What is ${k} set to?`, String(v), [v * 2, Math.max(1, Math.round(v / 2)), v + 10, v * 10].map(String), `${k} = ${v} in the source.`));
-    } else if (syms[0]?.doc) {
-      quiz.push(this.quizItem(rnd, `What does ${syms[0].name} do?`, shortDoc(syms[0].doc), shuffle(a.files.flatMap((f) => f.symbols.filter((s) => s.doc && s.name !== syms[0].name)).map((s) => shortDoc(s.doc)), rnd).slice(0, 3), `From its documentation in ${syms[0].file}.`));
+    } else {
+      quiz.push(this.docQuiz(rnd, syms));
     }
     return this.finalize({
       checkIndex: quiz.length > 2 ? 2 : 1,
@@ -501,13 +516,12 @@ export class Planner {
     scenes.push({ kind: 'takeaways', title: `${m.name} in one breath`, narration: `${this.role(m) ? `${cap(m.name)} in one breath: ${lowerFirst(this.role(m)).replace(/\.$/, '')}.` : `That's ${m.name}.`}${syms[0] ? ` Remember ${syms[0].name}.` : ''}`, data: { items: [this.role(m), ...syms.map((s) => s.name)].slice(0, 4) } });
     const quiz = [];
     if (syms[0]) quiz.push(this.quizItem(rnd, `Which file defines ${syms[0].name}?`, posix.basename(syms[0].file), shuffle(a.files.filter((f) => !m.files.includes(f.path) && !f.test && f.symbols.length).map((f) => posix.basename(f.path)), rnd).slice(0, 3), `${syms[0].name} is at ${syms[0].file}:${syms[0].line}.`));
-    const withDoc = syms.find((s) => s.doc);
-    if (withDoc) quiz.push(this.quizItem(rnd, `What does ${withDoc.name} do?`, shortDoc(withDoc.doc), shuffle(a.files.flatMap((f) => f.symbols.filter((s) => s.doc && s.name !== withDoc.name).map((s) => shortDoc(s.doc))), rnd).slice(0, 3), `From the doc comment in ${posix.basename(withDoc.file)}.`));
+    quiz.push(this.docQuiz(rnd, syms));
     if (outs[0]) quiz.push(this.quizItem(rnd, `Which part does ${m.name} rely on?`, outs[0].name, a.modules.filter((x) => x.id !== m.id && !outs.includes(x) && !x.test).map((x) => x.name).slice(0, 3), `${m.name} imports from ${outs[0].name}.`));
     return this.finalize({
       id: `module-${m.id.replace(/[^\w]+/g, '-').replace(/^-|-$/g, '') || 'root'}`, track: 'modules', kind: 'module', title: m.name, summary: `${this.role(m)}. ${m.single ? 'One file' : plural(files.length, 'file')}, ${fmtNum(m.loc)} lines.`,
       objectives: [`Know what ${m.name} is responsible for`, `Read its key functions`],
-      keyPoints: syms.map((s) => `${s.name} — ${s.doc ? shortDoc(s.doc) : `${s.kind} in ${posix.basename(s.file)}`}`),
+      keyPoints: syms.map((s) => `${s.name} — ${shortDoc(s.doc) || `${s.kind} in ${posix.basename(s.file)}`}`),
       scenes, quiz: quiz.filter(Boolean), deps: this.deps([...m.keyFiles, ...syms.map((s) => s.file)]), module: m.id,
     });
   }
@@ -558,7 +572,7 @@ export class Planner {
     if (syms[1]) quiz.push(this.quizItem(rnd, `In this lesson, what comes right after ${syms[0].name}?`, syms[1].name, shuffle(a.files.flatMap((f) => f.symbols.filter((x) => x.kind !== 'variable' && x.name.length > 3).map((x) => x.name)), rnd).filter((x) => !syms.some((s) => s.name === x)).slice(0, 3), `The lesson follows ${listJoin(syms.map((s) => s.name))}, in that order.`));
     return this.finalize({
       id: `topic-${slug(t.title)}`, track: 'custom', kind: 'topic', title: t.title, summary: `A lesson you asked for: ${t.title}.`,
-      objectives: [`Find ${topicLc} in the code`], keyPoints: syms.length ? syms.slice(0, 4).map((s) => `${s.name} — ${s.doc ? shortDoc(s.doc) : `${s.kind} in ${posix.basename(s.file)}`}`) : files, scenes, quiz, deps: this.deps([...files, ...syms.map((s) => s.file)]),
+      objectives: [`Find ${topicLc} in the code`], keyPoints: syms.length ? syms.slice(0, 4).map((s) => `${s.name} — ${shortDoc(s.doc) || `${s.kind} in ${posix.basename(s.file)}`}`) : files, scenes, quiz, deps: this.deps([...files, ...syms.map((s) => s.file)]),
     });
   }
 
@@ -567,6 +581,7 @@ export class Planner {
     const cur = this.cur;
     let lessons = [];
     const push = (l) => { if (l && l.scenes.length >= 2) lessons.push(l); };
+    for (const l of this.directed?.lessons || []) push(directedLesson(this, l));
     push(projectLesson(this));
     push(impactLesson(this));
     const paths = readingPaths(a);
@@ -601,7 +616,7 @@ export class Planner {
       const next = lessons.find((x) => x.id === order.slice(i + 1).find((nid) => !lessons.find((y) => y.id === nid)?.skipped));
       l.next = next ? { id: next.id, title: next.title } : null;
     });
-    return { tracks, lessons, hero: this.hero, question: this.question, archetype: this.arch };
+    return { tracks, lessons, hero: this.hero, question: this.directed?.title || this.question, archetype: this.arch };
   }
 
   /** Everything the planner could make, before the curriculum's choices, for the TUI review. */
@@ -620,12 +635,12 @@ export const FIGURE_NARRATION = {
   cache: () => `Picture a small shelf next to a slow warehouse. A request checks the shelf first. A hit comes back instantly. A miss makes the long trip to the warehouse, and the answer goes on the shelf for next time. When the shelf is full, the oldest item falls off.`,
   queue: () => `Picture a conveyor belt. Jobs drop on one end. Workers pick them off the other, one at a time, at their own pace. When work arrives faster than it's done, the belt just gets longer. Nothing breaks.`,
   ratelimit: () => `Picture a bucket of tokens. Every request spends one. Tokens drip back in at a steady rate. When a burst drains the bucket, the extra requests are turned away until it refills.`,
-  pool: () => `Picture a rack of plugs. A few connections stay open. A request borrows one, uses it, and puts it back. When every plug is taken, the next request waits its turn.`,
+  pool: () => `Picture a rack of plugs. A few connections stay open. A request borrows one, uses it, and puts it back. In this example, borrowers wait when the rack is empty. Some pools open extra connections instead.`,
   pubsub: () => `Picture a radio tower. One part of the code broadcasts an event by name. Everyone tuned to that name reacts. The sender never knows who was listening.`,
   retry: () => `Picture someone knocking on a door. No answer? Wait, and knock again. Each wait is longer than the last. After enough tries, give up and report the failure.`,
   statemachine: (c) => `Picture a board game. You're always on exactly one square, and only certain moves are legal.${c.labels.length ? ` Here the moves are called ${listJoin(c.labels.slice(0, 3).map((l) => `"${l}"`))}.` : ''}`,
   parser: () => `Picture a sorting machine. Raw text goes in. It's chopped into tokens, and the tokens snap together into a tree. From here on, the code works with the tree, not the text.`,
-  auth: () => `Picture a gate with a guard. Every request shows a credential. Good ones walk through. Missing or bad ones are turned back, before any real work happens.`,
+  auth: () => `Watch the badge reader. It turns away a missing or expired badge. A valid badge proves who you are. A second check can still limit which rooms you enter.`,
   storage: (c) => `Picture a filing cabinet. Each drawer is a table, each folder a record. Code asks for a folder by its key, or files a new one away.${c.labels.length ? ` The drawers here are labeled ${listJoin(c.labels.slice(0, 3))}.` : ''}`,
   scheduler: () => `Picture a clock face with pins in it. As the hand sweeps past a pin, its job fires. Nobody calls these jobs. Time does.`,
   cli: (c) => `Picture a switchboard. What you type is split into a command and its flags, and the switchboard patches it through to the right function.${c.labels.filter((l) => !l.startsWith('-')).length ? ` Commands here include ${listJoin(c.labels.filter((l) => !l.startsWith('-')).slice(0, 3).map((l) => `"${l}"`))}.` : ''}`,

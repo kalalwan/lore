@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { readdirSync, statSync, readFileSync, openSync, readSync, closeSync } from 'node:fs';
+import { readdirSync, lstatSync, readFileSync, openSync, readSync, closeSync } from 'node:fs';
 import { join, extname, basename, relative, sep } from 'node:path';
 import { sha1 } from './util.js';
 
@@ -142,7 +142,7 @@ export function scan(root, { onProgress } = {}) {
     if (onProgress && i % 200 === 0) onProgress(i, paths.length);
     const full = join(root, path);
     let st;
-    try { st = statSync(full); } catch { continue; }
+    try { st = lstatSync(full); } catch { continue; }
     if (!st.isFile()) continue;
     const lang = langOf(path);
     const f = { path, size: st.size, lang: lang ? lang[0] : 'Other', family: lang ? lang[1] : 'other', known: !!lang, loc: 0, hash: '', text: null };

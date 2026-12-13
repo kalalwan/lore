@@ -1,8 +1,40 @@
 # Lore
 
-**Two people tap Like. Why does the number only go up by one?** Watch the two phones read, add and save. Then change when the second phone starts. Half a second can change the answer.
+**A café has room to remember two designs. It prepares a menu, a receipt, another menu and a gift card. What just got thrown away?** Play the experiment, then change the third order. That single choice changes which design Jinja has to prepare again.
 
-![Visual lab with the missing like experiment](docs/images/studio-lesson.png)
+![Jinja's two-space shelf in Lore's Field Guide](docs/images/field-guide.png)
+
+## Watch ten short lessons
+
+Run this from a checkout with Node.js 20 or newer. Open the resulting **Field Guide.html** in a browser. It works offline with captions.
+
+```sh
+npm run showcase
+```
+
+Start with **Jinja 2** and open **Make your own sequence**. Then try the florist’s blank gift note in Requests, a sold-out theater in Flask or the mystery printer in npm. Each film ends with a comparison. The quiz puts the same idea in a new situation. **Ask an agent** turns the lesson into a change request with a behavior to preserve and source locations to check.
+
+## Make lessons about your own project
+
+In the terminal menu, choose **Design lessons with a coding agent**. Or pick one of these commands. Change the path and the question to suit your project.
+
+```sh
+node bin/lore.js direct --dir /path/to/project --agent codex --focus "What happens when I cancel my order?"
+node bin/lore.js direct --dir /path/to/project --agent claude --focus "Why can two people see different prices?"
+```
+
+Lore opens the selected interactive CLI in the project. Check the account, billing settings and permissions in that client. Your agent can read project data and may send it to its provider. When it has written the draft, exit the client. Lore checks the plan against scanned source, saves it in `.lore/lessons.json` and opens the visual lab. Add `--no-voice` to use captions without downloading a narrator.
+
+You can also work in an existing agent chat. Run the first command, paste the printed request into your chat, then run the remaining commands once the agent saves its draft.
+
+```sh
+lore direct --focus "What survives a failed save?"
+lore direct --check .lore/draft.json
+lore direct --import .lore/draft.json --no-voice
+lore build --no-model --no-voice
+```
+
+The last command includes the approved lessons in the full course alongside the automatic ones. Use `node /path/to/lore/bin/lore.js` in place of `lore` until you link the CLI. The direct workflow needs no separate model key in Lore. [See how the handoff works](docs/DIRECTING.md) and [what we learned from seven projects](docs/TEACHING-EVAL.md).
 
 ## Try this checkout
 

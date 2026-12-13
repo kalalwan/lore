@@ -1,3 +1,4 @@
+import { agentRequest } from './directed.js';
 import { circuit } from './film.js';
 import { Player, store } from './player.js';
 import { esc, lineHTML, familyOf } from './hl.js';
@@ -594,7 +595,7 @@ function transcriptHTML(c, T) {
   return T.scenes.map((s, i) => `<div data-i="${i}" class="tr"><button class="tr-t" data-i="${i}"><time>${stamps[i]}</time>${esc(sceneName(s))}</button>${s.lines && cast ? s.lines.map((ln) => solo ? `<p class="tr-line">${esc(ln.text)}</p>` : `<p class="tr-line"><b style="--c:${esc(cast[ln.who]?.color || '#888')}">${esc(cast[ln.who]?.name || ln.who)}</b> ${esc(ln.text)}</p>`).join('') : `<p>${esc(s.narration)}</p>`}</div>`).join('');
 }
 
-function labLink(c,film='likes'){
+function labLink(c,film=c.lab?.directed?'guided-'+c.lab.directed.lessons[0].id:'likes'){
   const url=location.protocol==='file:' ? window.LORE_LAB : 'studio.html?project='+encodeURIComponent(c.id)+(STATIC?'&static=1':'');
   if(!url)return '';
   return `<a class="btn" href="${esc(url)}#${film}" target="_blank" rel="noopener">Visual lab</a>`;
@@ -603,7 +604,8 @@ function labLink(c,film='likes'){
 function agentNotes(lesson, scenes) {
   const refs=[...new Set(scenes.filter(s=>s.source).map(({source:d})=>d.file+':'+(d.focus||d.start)))];
   const context=refs.length?'Start by checking '+refs.slice(0,5).join(', ')+'. Confirm which pieces matter. ':'Find an example related to this idea in my project, if one exists. ';
-  const brief='I want to understand “'+lesson.title+'”. '+context+'Explain a real example in everyday language. Show what changes, what should stay the same and how I could check the result. Wait for me before editing.';
+  const model=scenes[0]?.data?.model;
+  const brief=model?.type==='directed'?agentRequest(model):'I want to understand “'+lesson.title+'”. '+context+'Explain a real example in everyday language. Show what changes, what should stay the same and how I could check the result. Wait for me before editing.';
   return `<div class="path-notes"><h3>Ask your coding agent</h3><p>Edit this question and take it to your agent.</p><textarea id="request-text" aria-label="Agent request" rows="9">${esc(brief)}</textarea><button id="copy-request" class="btn">Copy request</button>
     ${scenes.map((s,i)=>s.source?`<div><button class="btn" data-i="${i}">${icon('play')}${esc(s.title)}</button><span>${esc(s.source.file)}</span></div>`:'').join('')}</div>`;
 }
@@ -637,7 +639,7 @@ function viewLesson(lid, q) {
   view.innerHTML = `<div class="page lesson">
     <header class="title-row">
       <div><p class="where"><a href="#/p/${c.id}">${esc(c.name)}</a> &nbsp; / &nbsp; ${esc(track?.title || '')} &nbsp; / &nbsp; Lesson ${idx+1} of ${order.length}</p><h1>${esc(l.title)}</h1></div>
-      <div class="title-actions">${styleToggle(c)}${l.track==='lab'||l.id==='overview'||l.id==='impact'?labLink(c,l.id==='impact'?'ripple':l.id.replace(/^lab-/,'')):''}<span class="stamp">${fmtDur(T.duration)} · ${plural(scenes.length, 'scene')}</span>${next ? `<a class="btn" href="#/p/${c.id}/l/${next.id}">Next lesson ${icon('chev')}</a>` : ''}</div>
+      <div class="title-actions">${styleToggle(c)}${l.id.startsWith('guided-')||l.track==='lab'||l.id==='overview'||l.id==='impact'?labLink(c,l.id==='impact'?'ripple':l.id.replace(/^lab-/,'')):''}<span class="stamp">${fmtDur(T.duration)} · ${plural(scenes.length, 'scene')}</span>${next ? `<a class="btn" href="#/p/${c.id}/l/${next.id}">Next lesson ${icon('chev')}</a>` : ''}</div>
     </header>
     ${repairing ? `<div class="notice repair"><b>Review.</b> ${esc(st?.picked ? `You picked "${st.picked}". ` : '')}${plural(scenes.length, 'scene')}: revisit the evidence and try the check again. <a href="#/p/${c.id}/l/${l.id}">Watch the whole lesson</a></div>` : st?.key === 'repair' ? `<div class="notice repair"><b>Try again.</b> You picked "${esc(st.picked)}"${st.misconception ? ', the most common first guess' : ''}. <a href="#/p/${c.id}/l/${l.id}?repair=1">Review scenes</a> (${fmtDur(repairScenes(telling(c, l).scenes).reduce((x, s2) => x + s2.dur, 0))})</div>` : ''}
     ${l.change && (changedSince || l.status === 'updated') ? `<div class="notice"><b>${changedSince ? 'Changed since you watched.' : 'Updated.'}</b> ${esc(l.change.text)}${l.change.scenes ? `. ${l.change.scenes.changed} of ${l.change.scenes.total} scenes were re-rendered; they're marked below the player` : ''}${l.change.commit ? ` <code>${esc(l.change.commit)}</code>` : ''}</div>` : ''}

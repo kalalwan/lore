@@ -29,7 +29,7 @@ export function loreDir(root) { return join(root, '.lore'); }
 export function coursePath(root) { return join(loreDir(root), 'course.json'); }
 export function loadCourse(root) { return readJSON(coursePath(root)); }
 
-function excludeFromGit(root) {
+export function excludeFromGit(root) {
   const ex = join(root, '.git', 'info', 'exclude');
   try {
     if (!existsSync(join(root, '.git'))) return;
@@ -163,7 +163,7 @@ export async function build(root, { config = {}, onEvent = () => {}, full = fals
   orderByNeeds(plan, CONCEPTS);
   let sheet = writeBeats(plan.lessons, { world, concepts: CONCEPTS, proofs: machines.__proofs || {} });
   // A check that tests trivia and has no written proof: a connected model writes one, once, and it is kept.
-  const missing = imaginer ? needsProof(sheet, plan.lessons).filter((b) => !machines.__proofs?.[b.id]) : [];
+  const missing = imaginer ? needsProof(sheet, plan.lessons).filter((b) => !b.id.startsWith('guided-') && !machines.__proofs?.[b.id]) : [];
   if (missing.length) {
     machines.__proofs = machines.__proofs || {};
     for (const b of missing) {
@@ -197,7 +197,7 @@ export async function build(root, { config = {}, onEvent = () => {}, full = fals
       status.added.push(l.id);
       status.scenes.rewritten += l.scenes.length;
       lessons.push(l);
-      work.push({ lesson: l, only: null });
+      if (!l.id.startsWith('guided-')) work.push({ lesson: l, only: null });
       continue;
     }
     const oldByFp = new Map((old.scenes || []).map((s) => [s.fp, s]));
@@ -222,7 +222,7 @@ export async function build(root, { config = {}, onEvent = () => {}, full = fals
     if (old.summary && !writerChanged) { l.summary = old.generatedBy !== 'lore-heuristic' ? old.summary : l.summary; l.keyPoints = old.generatedBy !== 'lore-heuristic' ? old.keyPoints : l.keyPoints; if (old.quiz?.some((q) => q.byModel)) l.quiz = [...l.quiz, ...old.quiz.filter((q) => q.byModel)]; l.generatedBy = old.generatedBy; }
     status.updated.push(l.id);
     lessons.push(l);
-    work.push({ lesson: l, only: changedIdx, nextChanged, titleChanged });
+    if (!l.id.startsWith('guided-')) work.push({ lesson: l, only: changedIdx, nextChanged, titleChanged });
   }
   for (const id of prevLessons.keys()) if (!plan.lessons.some((l) => l.id === id)) status.removed.push(id);
 
@@ -364,7 +364,7 @@ export async function build(root, { config = {}, onEvent = () => {}, full = fals
     story: { hero: plan.hero, question: plan.question, archetype: plan.archetype },
     curriculum: { direction: cur.direction || {}, custom: cur.custom || [], approvedAt: cur.savedAt || null },
     analysis: strip(a),
-    lab: { ...projectModel(a), impacts: impacts(a) },
+    lab: { ...projectModel(a), impacts: impacts(a), directed: planner.directed },
     tracks: plan.tracks,
     lessons,
     history: history.slice(0, 50),

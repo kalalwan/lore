@@ -4,6 +4,7 @@ import { sampleRate } from '../web/narration.js';
 import { speakLine, PRONOUNCE_VERSION, stopVoiceWorker } from './voice.js';
 import { LORE_HOME, sha1 } from './util.js';
 import { likes, queue, timing, copies } from '../web/examples.js';
+import { directedFilm } from '../web/directed.js';
 import { comparison, ripple, systemFilm } from '../web/models.js';
 
 // All slider positions share the same small vocabulary. Record a distinct take
@@ -14,6 +15,7 @@ export function studioFilms(model, report) {
     queue({arrival:.6,service:2.3}), copies(), copies({shared:false})];
   if(report) films.unshift(comparison(report));
   if(model){
+    for(const l of model.directed?.lessons||[])films.push(directedFilm(l));
     for(let i=0;i<Math.max(1,model.parts.length-1);i++) films.push(systemFilm(model,i));
     if(model.impacts.length) films.push(ripple(model.impacts[0]));
     for(const indirect of [true,false]){

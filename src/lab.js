@@ -3,6 +3,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { recordBank, studioFilms } from './narration.js';
 import { comparison } from '../web/models.js';
+import { installedPlan } from './director.js';
 import { analyze } from './analyze.js';
 import { projectModel, impacts } from './visual.js';
 
@@ -11,18 +12,18 @@ import { projectModel, impacts } from './visual.js';
 export function laboratory(root, out, includeProject=false, experimentFile, voice=null, onProgress) {
   const experiment=experimentFile?JSON.parse(readFileSync(experimentFile,'utf8')):null;
   if(experimentFile) comparison(experiment);
-  const web=fileURLToPath(new URL('../web/',import.meta.url));
-  const read=name=>readFileSync(join(web,name));
   const a=includeProject?analyze(root):null;
-  const model=a?{...projectModel(a),impacts:impacts(a)}:null;
+  const model=a?{...projectModel(a),impacts:impacts(a),directed:installedPlan(a)}:null;
   if (voice) return recordBank(studioFilms(model,experiment),voice,onProgress)
-    .then(bank=>saveLab(out,read,model,experiment,bank));
-  return saveLab(out,read,model,experiment,[]);
+    .then(bank=>saveLab(out,model,experiment,bank));
+  return saveLab(out,model,experiment,[]);
 }
 
-function saveLab(out,read,model,experiment,bank) {
+export function saveLab(out,model,experiment=null,bank=[]) {
+  const web=fileURLToPath(new URL('../web/',import.meta.url));
+  const read=name=>readFileSync(join(web,name));
   const imports={};
-  for(const file of ['narration','geometry','motion','models','examples','lab']){
+  for(const file of ['narration','geometry','motion','models','examples','directed','lab']){
     const source=read(file+'.js').toString().replaceAll("from './","from 'lore/");
     imports['lore/'+file+'.js']='data:text/javascript;base64,'+Buffer.from(source).toString('base64');
   }

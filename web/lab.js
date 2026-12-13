@@ -1,3 +1,4 @@
+import {directedFilm,agentRequest,simulate} from './directed.js';
 import {scoreFilm,narrationWav,voiceBank} from './narration.js';
 import {compile,drawFilm,cueAt,Scene} from './motion.js';
 import {likes,queue,copies,timing} from './examples.js';
@@ -43,7 +44,7 @@ if(report){
     evidence:()=>report.input+'\n'+report.rows.map(r=>r.name+'   '+r.before+' → '+r.after).join('\n'),
     brief:()=>report.change+' Reproduce this example in the project before making further edits. Input — '+report.input+'. Observations — '+report.rows.map(r=>r.name+' went from '+r.before+' to '+r.after).join(', ')+'. Which rule caused each change? Check the nearest boundary case, and show which results we should preserve.'});
 }
-if(model){
+if(model && !model.collection){
   const options=model.impacts;
   if(options.length){
     const selected=p=>options[p.target].nodes;
@@ -63,6 +64,85 @@ if(model){
     choices:targets.map(n=>n.label),watch:'A line tells you where to look. To learn what actually happens, try one example and check the result.',
     evidence:p=>targets.length?'Found in the project\n'+model.parts[0].file+' → '+targets[p.target].file:'No direct local import found.',
     brief:p=>'I want to change '+(targets[p.target]?.label||'one behavior')+' in '+model.name+'. My goal is [describe the outcome]. '+(targets.length?'Start by checking the connection from '+model.parts[0].file+' to '+targets[p.target].file+'. Verify what each part actually does. ':'')+'Explain one real example in everyday terms before making edits. Keep [other behavior] working. Show me one test of the new result and one test of what should stay the same.'});
+}
+if(model?.directed) {
+  const plan=model.directed;
+  if(model.collection)films.length=0;
+  films.unshift(...plan.lessons.map((l,i)=>({
+    id:'guided-'+l.id,short:l.short,name:l.title,label:(l.project||model.name)+'  /  '+plan.title,
+    color:[blue,yellow,green,pink][i%4],params:{target:0},lesson:l,
+    make:()=>directedFilm(l),experiment:p=>directedFilm(l,p.target),intro:l.intro,
+    question:'Change one thing',hint:'Choose a case. Predict the outcome, then play it to see what happens.',
+    choices:l.demo.cases.map(c=>c.label),watch:l.rule,
+    evidence:()=>l.proof.map(p=>p.file+':'+p.line+'\n'+p.why).join('\n\n'),
+    brief:p=>agentRequest(l,p.target)
+  })));
+}
+// A learner can also try their own sequence. This is a live, local model,
+// so the answers come from the shelf algorithm rather than the author's quiz.
+function practice(l){
+  const el=$('#practice');
+  el.replaceChildren();
+  $('#shelf').hidden=l?.demo.kind!=='recent';
+  if($('#shelf').hidden)return;
+  const items=[...new Set(l.demo.cases.flatMap(c=>c.values))];
+  const actions=document.createElement('div'),slots=document.createElement('div'),note=document.createElement('p');
+  el.append(actions,slots,note);
+  let history=[];
+  function update(){
+    const step=simulate('recent',history).at(-1);
+    slots.replaceChildren();
+    for(let i=0;i<2;i++){
+      const slot=document.createElement('div');
+      slot.textContent=step?.shelf[i]||'—';
+      if(step?.shelf[i])slot.style.color=[blue,yellow,green,pink][items.indexOf(step.shelf[i])%4];
+      slots.append(slot);
+    }
+    note.textContent=!step?'Choose any order. The most recent goes on the left.':step.hit?
+      step.value+' was already here. It gets the front spot again.':
+      step.evicted?step.evicted+' leaves to make room for '+step.value+'.':step.value+' takes a free space.';
+  }
+  for(const item of [...items,null]){
+    const b=document.createElement('button');
+    b.textContent=item??'Reset';
+    b.onclick=()=>{history=item?[...history,item]:[];update();
+      if(history.length>2)history=simulate('recent',history).at(-1).shelf.reverse();};
+    actions.append(b);
+  }
+  update();
+}
+function prediction(l) {
+  const card=$('#prediction');
+  card.hidden=!l;
+  card.replaceChildren();
+  if(!l)return;
+  const q=l.quiz, title=document.createElement('h2'),question=document.createElement('p'),answer=document.createElement('p');
+  title.textContent='Try a new situation';
+  question.textContent=q.question;
+  answer.setAttribute('role','status');
+  card.append(title,question);
+  q.options.forEach((text,i)=>{
+    const option=document.createElement('button');
+    option.textContent=text;
+    option.onclick=()=>{
+      const right=i===q.answer;
+      option.dataset.state=right?'right':'miss';
+      answer.textContent=(right?'Exactly. ':'Look again. ')+q.explain;
+      if(right) {
+        card.querySelectorAll('button').forEach(b=>b.disabled=true);
+        const next=films[films.indexOf(active)+1];
+        if(next?.lesson){
+          const advance=document.createElement('button');
+          advance.className='primary';
+          advance.textContent='Next lesson →';
+          advance.onclick=()=>select(films.indexOf(next));
+          card.append(advance);
+        }
+      }
+    };
+    card.append(option);
+  });
+  card.append(answer);
 }
 let active,spec,sample,t=0,playing=false,rate=1,previous=-1,cc=true,narrate=true,last=0,recorder;
 const clock=v=>Math.floor(v/60)+':'+String(Math.floor(v%60)).padStart(2,'0');
@@ -149,6 +229,14 @@ function paint(){
   const q=cueAt(spec,t);
   if(previous!==q?.i){
     previous=q?.i;
+    if(active.lesson && q && spec.title===active.lesson.title){
+      const i=active.lesson.demo.cases.findIndex(c=>c.label===q.title && (!c.predict||q.voice===c.predict));
+      if(i>=0 && i!==active.params.target){
+        active.params.target=i;
+        $('#params select').selectedIndex=i;
+        refresh();
+      }
+    }
     $$('.chapter').forEach((b,i)=>b.setAttribute('aria-current',i===previous));
   }
   $('#seek').value=t;$('.time').textContent=clock(t)+' / '+clock(spec.duration);
@@ -174,7 +262,7 @@ function tick(now){
 }
 function show(scene,autoplay=false,custom=false,prepared=null){
   const fn=compile(scene);
-  if(spec) play(false);
+  if(spec && playing) play(false);
   t=0;spec=scene;sample=fn;message('');version++;
   const score=prepared||scoreFilm(scene,bank);
   if(score)applyScore(scene,fn,score);
@@ -201,10 +289,20 @@ function refresh(){
   $('#brief').value=active.brief(active.params);
   $('#evidence').textContent=active.evidence?.(active.params)||'';
   $('#proof').hidden=!active.evidence;
+  const lesson=active.lesson;
+  $('#predict').hidden=!lesson;
+  if(lesson) {
+    const current=lesson.demo.cases[active.params.target];
+    $('#predict').textContent=current.predict||lesson.intro;
+  }
 }
 function select(i){
   active=films[i];
-  $('#proof').open=!!active.evidence && active.label!=='Recorded example';
+  if($('#index'))$('#index').selectedIndex=i;
+  practice(active.lesson);
+  prediction(active.lesson);
+  $('#takeaway').hidden=!!active.lesson;
+  $('#proof').open=!active.lesson && !!active.evidence && active.label!=='Recorded example';
   $('#lesson-replay').hidden=!active.experiment;
   $$('nav button').forEach((b,j)=>b.setAttribute('aria-pressed',i===j));
   $('#try h2').textContent=active.question;
@@ -225,19 +323,26 @@ function select(i){
     active.choices.forEach((v,i)=>sel.add(new Option(v,i)));
     sel.selectedIndex=active.params.target??(active.params.shared?0:1);
     sel.onchange=()=>{
+      if(active.lesson && playing)play(false);
       if('target' in active.params)active.params.target=sel.selectedIndex;
       else active.params.shared=!sel.selectedIndex;
       refresh();
     };
     $('#params').append(sel);
   }
-  $('#run').textContent=report && i===0?'Play comparison →':'Run experiment →';
+  $('#run').textContent=active.lesson?'Play this case →':report && active.label==='Recorded example'?'Play comparison →':'Run experiment →';
   refresh();tab('try');show(active.make(active.params));
+  const current=$$('nav button')[i];
+  const nav=$('nav');
+  if(current.offsetLeft+current.offsetWidth>nav.offsetLeft+nav.scrollLeft+nav.clientWidth ||
+    current.offsetLeft<nav.offsetLeft+nav.scrollLeft)nav.scrollLeft=Math.max(0,current.offsetLeft-nav.offsetLeft-12);
+  document.title=active.name+' · Lore';
 }
 films.forEach((f,i)=>{
   const b=document.createElement('button');b.style.setProperty('--col',f.color);
   const num=document.createElement('b');num.textContent=String(i+1).padStart(2,'0');
-  b.append(num,f.name);b.onclick=()=>select(i);$('nav').append(b);
+  b.title=f.name;
+  b.append(num,f.short||f.name);b.onclick=()=>select(i);$('nav').append(b);
 });
 function tab(name){
   for(const b of $$('.tabs button')){
@@ -335,8 +440,16 @@ $('#export').onclick=()=>{
   $('#export').textContent='Stop & save';message(voiced?'Recording narration and picture. Leave this tab visible.':'Recording without narration. Leave this tab visible.');
   play(true);
 };
+if(model?.collection) {
+  $('.subtitle').textContent='Field guide · 7 projects';
+  const index=document.createElement('select');
+  index.id='index';index.setAttribute('aria-label','Jump to a film');
+  films.forEach((film,i)=>index.add(new Option((film.short||'Lab')+' · '+film.name,i)));
+  index.onchange=()=>select(index.selectedIndex);
+  $('#export').before(index);
+}
 const requested=query.get('film')||location.hash.slice(1);
 const initialFilm={likes:likes,queue:queue,copies:copies}[requested];
-select(Math.max(0,films.findIndex(f=>requested==='ripple'?f.name==='The ripple effect':requested==='overview'?f.name===model?.name:f.make===initialFilm)));
+select(Math.max(0,films.findIndex(f=>f.id && f.id===requested?true:requested==='ripple'?f.name==='The ripple effect':requested==='overview'?f.name===model?.name:f.make===initialFilm)));
 document.fonts.ready.then(paint);
 requestAnimationFrame(tick);
