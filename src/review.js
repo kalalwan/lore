@@ -5,15 +5,16 @@ import * as ui from './tui.js';
 import { Planner } from './plan.js';
 import { loadCurriculum, saveCurriculum } from './pipeline.js';
 import { parseInstruction, agentInstruction, applyOps, describeDirection, emptyCurriculum } from './curriculum.js';
-import { detectVoiceEngines, installKokoro, kokoroInstalled } from './voice.js';
+import { installKokoro, kokoroInstalled, KOKORO_VOICES } from './voice.js';
+import { LoreError } from './util.js';
 
-const TRACK_NAMES = { start: 'Day one', mechanisms: 'How it works', modules: 'Deep dives', custom: 'Your topics' };
+const TRACK_NAMES = { lab:'Everyday examples', start: 'Day one', mechanisms: 'How it works', modules: 'Deep dives', custom: 'Your topics' };
 const mmss = (s) => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}`;
 
 function view(planner, cur) {
   planner.cur = cur;
   const p = planner.plan({ includeSkipped: true });
-  const order = ['start', 'mechanisms', 'modules', 'custom'];
+  const order = ['start', 'lab', 'mechanisms', 'modules', 'custom'];
   p.lessons.sort((x, y) => order.indexOf(x.track) - order.indexOf(y.track));
   return p;
 }
@@ -21,7 +22,7 @@ function view(planner, cur) {
 function printPlan(p, cur, changedIds = new Set()) {
   const live = p.lessons.filter((l) => !l.skipped);
   const mins = Math.max(1, Math.round(live.reduce((x, l) => x + l.duration, 0) / 60));
-  const dir = describeDirection(cur.direction);
+  const dir = describeDirection(cur.direction, cur.style);
   process.stdout.write(`${ui.S.step}  ${c.bold('Course plan')}  ${c.gray(`${plural(live.length, 'lesson')} · about ${mins} min${dir ? ` · ${dir}` : ''}`)}\n`);
   let track = null;
   p.lessons.forEach((l, i) => {
@@ -32,6 +33,8 @@ function printPlan(p, cur, changedIds = new Set()) {
     const right = l.skipped ? c.gray('skipped') : c.gray(mmss(l.duration));
     const pad = Math.max(2, 46 - ui.strip(l.title).length);
     ui.line(`${num} ${mark} ${title}${' '.repeat(pad)}${right}`);
+    const route = l.scenes[0]?.data?.model?.steps;
+    if (route && !l.skipped) ui.line('        ' + c.gray(route.map(n => n.name).join(' → ')));
     const note = cur.lessons?.[l.id]?.note;
     if (note && !l.skipped) ui.line(`        ${c.gray(`↳ ${note}`)}`);
   });
@@ -66,7 +69,7 @@ export async function reviewCurriculum(root, a, client, { intro = true } = {}) {
   for (;;) {
     const p = view(planner, cur);
     printPlan(p, cur, changed);
-    const said = await ui.input('What should change?', { placeholder: 'enter to approve, or type an instruction', hint: 'e.g. skip 4 · add a lesson on the plugin system · audience is new hires · help', empty: 'Looks good, approved' });
+    const said = await ui.input('What should change?', { placeholder: 'enter to approve, or type an instruction', hint: 'e.g. skip 4 · add a lesson on the plugin system · tell it as a story · help', empty: 'Looks good, approved' });
     if (!said) break;
     if (/^(help|\?)$/i.test(said)) { ui.note('Things you can say', HELP); continue; }
     if (/^(q|quit|exit)$/i.test(said)) return null;
@@ -109,41 +112,39 @@ export async function reviewCurriculum(root, a, client, { intro = true } = {}) {
     ui.note(reply && !client ? reply : 'Changed', lines);
   }
   saveCurriculum(root, cur);
-  const dir = describeDirection(cur.direction);
+  const dir = describeDirection(cur.direction, cur.style);
   if (dir && !client) ui.line(c.gray('Audience, focus and tone shape narration when a local model writes it.'));
   return cur;
 }
 
 /** Pick how narration is spoken. Returns a voice config or { engine: 'none' }. */
+/**
+ * The narrator. lore only narrates with the studio voice (Kokoro, a neural voice that runs locally): a
+ * flat, robotic voice teaches worse than no voice at all. Silence is only ever chosen explicitly
+ * (--no-voice), never as a fallback the person didn't ask for.
+ */
 export async function chooseVoice(prefs, interactive, forced) {
   if (forced === 'none') return { engine: 'none' };
-  const engines = detectVoiceEngines();
-  if (forced) {
-    const [eng, v] = forced.split(':');
-    const e = engines.find((x) => x.id === eng);
-    if (e && (e.installed || eng === 'kokoro')) return { engine: eng, voice: v || e.voices[0]?.id };
-    ui.warn(`Voice engine "${eng}" isn't available here.`);
+  // --voice takes a narrator (bm_george), or the older form kokoro:bm_george, or just kokoro
+  const parts = String(forced || '').split(':');
+  const wanted = parts.length > 1 ? parts[1] : parts[0] === 'kokoro' ? '' : parts[0];
+  const known = (v) => KOKORO_VOICES.some(([id]) => id === v);
+  const last = prefs.voice?.engine === 'kokoro' && known(prefs.voice.voice) ? prefs.voice.voice : null;
+  if (!kokoroInstalled()) {
+    if (interactive) {
+      const ok = await ui.confirm('lore narrates with a natural studio voice that runs on this machine. Download it now? (about 380 MB, one time)', { initial: true });
+      if (!ok) { ui.warn(`Lessons will be captions only. Run ${c.yellow('lore')} again any time to add the voice.`); return { engine: 'none' }; }
+    }
+    const sp = ui.spinner('Installing the studio voice (one time, about 380 MB)');
+    try { await installKokoro(); sp.stop('Studio voice installed'); }
+    catch (err) {
+      sp.stop(`The studio voice could not be installed: ${err.message}`, false);
+      throw new LoreError('lore needs its studio voice to narrate lessons, and it could not be installed here (it needs Python 3, or npm and access to Hugging Face). Fix that and run lore again, or pass --no-voice for captions only.');
+    }
   }
-  if (!interactive) {
-    if (prefs.voice?.engine) return prefs.voice;
-    const best = engines.find((e) => e.installed && e.id !== 'espeak');
-    return best ? { engine: best.id, voice: best.voices[0]?.id } : { engine: 'none' };
-  }
-  const opts = engines.map((e) => ({ value: e.id, label: e.name, hint: e.installed ? e.note : `not installed · ${e.note}` }));
-  opts.push({ value: 'none', label: 'No voice-over', hint: 'captions and music only' });
-  const lastIdx = prefs.voice?.engine ? opts.findIndex((o) => o.value === prefs.voice.engine) : -1;
-  const firstInstalled = opts.findIndex((o) => engines.find((e) => e.id === o.value)?.installed && o.value !== 'espeak');
-  const pick = await ui.select('Who should narrate the videos?', opts, { initial: lastIdx >= 0 ? lastIdx : firstInstalled >= 0 ? firstInstalled : 0 });
-  if (pick === 'none') return { engine: 'none' };
-  const e = engines.find((x) => x.id === pick);
-  if (pick === 'kokoro' && !kokoroInstalled()) {
-    const ok = await ui.confirm('Download the studio voice now? (about 800 MB, one time, stays on this machine)', { initial: true });
-    if (!ok) return chooseVoice({ ...prefs, voice: null }, interactive);
-    const sp = ui.spinner('Installing the studio voice (the model downloads on first use)');
-    try { await installKokoro(); sp.stop('Studio voice installed'); } catch (err) { sp.stop(err.message, false); return chooseVoice({ ...prefs, voice: null }, interactive); }
-  }
-  if (e.voices.length < 2) return { engine: pick, voice: e.voices[0]?.id };
-  const lastV = prefs.voice?.engine === pick ? e.voices.findIndex((v) => v.id === prefs.voice.voice) : -1;
-  const voice = await ui.select('Which voice?', e.voices.map((v) => ({ value: v.id, label: v.label })), { initial: Math.max(0, lastV) });
-  return { engine: pick, voice };
+  if (wanted && known(wanted)) return { engine: 'kokoro', voice: wanted };
+  if (wanted) ui.warn(`There is no studio voice called "${wanted}". Voices: ${KOKORO_VOICES.map(([id]) => id).join(', ')}.`);
+  if (!interactive) return { engine: 'kokoro', voice: last || KOKORO_VOICES[0][0] };
+  const voice = await ui.select('Which narrator?', KOKORO_VOICES.map(([id, label]) => ({ value: id, label })), { initial: Math.max(0, KOKORO_VOICES.findIndex(([id]) => id === last)) });
+  return { engine: 'kokoro', voice };
 }

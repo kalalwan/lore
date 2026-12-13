@@ -4,7 +4,7 @@
 import { slug, listJoin } from './util.js';
 
 export function emptyCurriculum() {
-  return { direction: { audience: '', focus: '', tone: '', notes: '' }, lessons: {}, custom: [] };
+  return { direction: { audience: '', focus: '', tone: '', notes: '' }, style: 'explainer', lessons: {}, custom: [] };
 }
 
 function norm(s) { return String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim(); }
@@ -34,7 +34,11 @@ export function parseInstruction(text, lessons) {
   const clauses = String(text).split(/\s*(?:[;\n]|,\s*(?=(?:and\s+)?(?:skip|drop|remove|cut|hide|keep|restore|add|include|cover|rename|focus|audience|tone|make|move|put|explain|note)\b)|\.\s+|\band\s+(?=(?:skip|drop|remove|add|include|rename|focus|make|move|put|keep)\b))\s*/i).map((c) => c.trim()).filter(Boolean);
   for (const c of clauses) {
     let m;
-    if ((m = c.match(/^(?:please\s+)?(?:skip|drop|remove|cut|hide|leave out)\s+(.+?)$/i))) {
+    const styleClause = /\b(?:story|stories|audio drama|drama|characters|plot|explainer|plain narration)\b/i.test(c) && !/^(?:please\s+)?(?:add|include|cover|explain|teach|rename|in|for)\b/i.test(c);
+    if (styleClause) {
+      const off = /\bexplainer\b|plain narration|\b(?:no|not|without|drop|skip|remove)\s+(?:the\s+|a\s+)?(?:story|stories|characters|plot|drama)\b/i.test(c);
+      ops.push({ op: 'style', style: off ? 'explainer' : 'story' });
+    } else if ((m = c.match(/^(?:please\s+)?(?:skip|drop|remove|cut|hide|leave out)\s+(.+?)$/i))) {
       const refs = m[1].split(/\s*(?:,|\band\b)\s*/);
       for (const r of refs) {
         const tr = trackOf(lessons, r);
@@ -79,6 +83,7 @@ Operations:
 - {"op":"note","id":"<lesson id>","text":"what this lesson should emphasise"}
 - {"op":"move","id":"<lesson id>","to":"first"|"last"}
 - {"op":"direction","audience":"...","focus":"...","tone":"...","notes":"..."} course-wide guidance (include only the fields that change)
+- {"op":"style","style":"story"|"explainer"} how lessons open by default: a story with recurring characters, or a narrated explainer (both are always built)
 Use only lesson ids from the list. Reply with JSON: {"ops":[...],"reply":"one short sentence saying what you changed"}.`;
 
 export async function agentInstruction(client, text, lessons, project) {
@@ -102,6 +107,8 @@ export function applyOps(cur, ops) {
     else if (o.op === 'keep') { if (next.lessons[o.id]) delete next.lessons[o.id].skip; done.push(['+', `Keep ${o.id}`]); }
     else if (o.op === 'rename' && o.title) { L(o.id).title = o.title.trim(); done.push(['✎', `Rename ${o.id} → "${o.title.trim()}"`]); }
     else if (o.op === 'note' && o.text) { L(o.id).note = o.text.trim(); done.push(['✎', `Note on ${o.id}: ${o.text.trim()}`]); }
+    else if (o.op === 'style' && o.style === 'story' && process.env.LORE_STORIES !== '1') done.push(['·', 'Story mode is paused for now; lessons stay narrated explainers']);
+    else if (o.op === 'style' && (o.style === 'story' || o.style === 'explainer')) { next.style = o.style; done.push(['◆', o.style === 'story' ? 'Style: story, with recurring characters' : 'Style: narrated explainer']); }
     else if (o.op === 'move') { L(o.id).order = o.to === 'first' ? -1 - Object.keys(next.lessons).length : 999 + Object.keys(next.lessons).length; done.push(['↕', `Move ${o.id} ${o.to}`]); }
     else if (o.op === 'add' && o.title) {
       const id = `topic-${slug(o.title)}`;
@@ -116,8 +123,9 @@ export function applyOps(cur, ops) {
   return { cur: next, done };
 }
 
-export function describeDirection(d = {}) {
+export function describeDirection(d = {}, style) {
   const parts = [];
+  if (style === 'story') parts.push('told as a story');
   if (d.audience) parts.push(`for ${d.audience}`);
   if (d.focus) parts.push(`focused on ${d.focus}`);
   if (d.tone) parts.push(`tone: ${d.tone}`);

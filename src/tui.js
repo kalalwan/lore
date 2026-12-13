@@ -181,14 +181,17 @@ export function logo() {
 export { isTTY, W, S };
 
 /** A one-line text prompt. Enter submits (empty is allowed), esc clears. */
-export async function input(message, { placeholder = '', hint = '', empty = '' } = {}) {
+export async function input(message, { placeholder = '', hint = '', empty = '', secret = false } = {}) {
   if (!isTTY) return '';
   let v = '';
   let cur = 0;
   const draw = renderer();
+  // A secret (an API key) is never echoed: dots while typing, the last four characters once entered.
+  const look = (x) => (secret ? '•'.repeat(Math.min(x.length, 48)) : x);
   const render = (done) => {
-    if (done) return `${S.done}  ${message}\n${S.bar}  ${c.dim(v || empty || placeholder)}\n${S.bar}\n`;
-    const shown = v ? `${v.slice(0, cur)}${c.inverse(v[cur] || ' ')}${v.slice(cur + 1)}` : `${c.inverse(placeholder[0] || ' ')}${c.gray(placeholder.slice(1))}`;
+    if (done) return `${S.done}  ${message}\n${S.bar}  ${c.dim(secret && v ? `•••• ${v.slice(-4)}` : v || empty || placeholder)}\n${S.bar}\n`;
+    const lv = look(v);
+    const shown = v ? `${lv.slice(0, cur)}${c.inverse(lv[cur] || ' ')}${lv.slice(cur + 1)}` : `${c.inverse(placeholder[0] || ' ')}${c.gray(placeholder.slice(1))}`;
     return `${S.step}  ${c.bold(message)}\n${S.bar}  ${c.yellow('›')} ${shown}\n${hint ? `${S.bar}  ${c.gray(hint)}\n` : ''}`;
   };
   draw(render());

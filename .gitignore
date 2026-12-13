@@ -1,3 +1,5 @@
 node_modules/
 .lore/
 .DS_Store
+_lore-site/
+*.tgz

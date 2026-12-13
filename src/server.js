@@ -6,8 +6,11 @@ import { execFileSync } from 'node:child_process';
 import { registry, loadCourse, build, loreDir } from './pipeline.js';
 import { readJSON } from './util.js';
 import { buildIndex, snippet } from './search.js';
-import { makeClient, detectProviders } from './llm.js';
+import { makeClient, detectProviders, CLOUD, listCloudModels, readCustomBase } from './llm.js';
+import { getKey, setKey, deleteKey, mask } from './keys.js';
+import { writeJSON, LORE_HOME } from './util.js';
 
+const PREFS = () => join(LORE_HOME, 'prefs.json');
 const WEB = join(dirname(fileURLToPath(import.meta.url)), '..', 'web');
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.json': 'application/json', '.png': 'image/png', '.ico': 'image/x-icon', '.woff2': 'font/woff2' };
 
@@ -27,6 +30,12 @@ function readBody(req) {
 function head(root) {
   try { return execFileSync('git', ['rev-parse', '--short', 'HEAD'], { cwd: root, stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim(); } catch { return null; }
 }
+
+/**
+ * Video jobs (`lore render`): the render page posts frames, encoded video and the soundtrack here.
+ * Each job has an unguessable token; only this machine can reach the server.
+ */
+export const renderJobs = new Map();
 
 export function startServer({ port = 4317, host = '127.0.0.1', onListen } = {}) {
   const indexes = new Map();
@@ -65,6 +74,29 @@ export function startServer({ port = 4317, host = '127.0.0.1', onListen } = {}) 
   const server = createServer(async (req, res) => {
     const url = new URL(req.url, 'http://x');
     const path = decodeURIComponent(url.pathname);
+    // The API only answers this app. Another website open in the same browser can't read keys, change the
+    // writer or start builds: the Host must be this machine (no DNS rebinding), cross-site requests are refused,
+    // and writes must be JSON (which a plain cross-site form can't send).
+    if (path.startsWith('/api/')) {
+      const hostOk = /^(127\.0\.0\.1|localhost|\[::1\])(:\d+)?$/i.test(req.headers.host || '');
+      const site = req.headers['sec-fetch-site'];
+      const origin = req.headers.origin;
+      const originOk = !origin || /^https?:\/\/(127\.0\.0\.1|localhost|\[::1\])(:\d+)?$/i.test(origin);
+      if (!hostOk || (site && site !== 'same-origin' && site !== 'none') || !originOk) return send(res, 403, { error: 'Requests from other sites are not allowed.' });
+      if (req.method === 'POST' && !/^application\/json/i.test(req.headers['content-type'] || '')) return send(res, 415, { error: 'Send JSON.' });
+    }
+    if (path.startsWith('/render-sink/') && req.method === 'POST') {
+      const hostOk = /^(127\.0\.0\.1|localhost|\[::1\])(:\d+)?$/i.test(req.headers.host || '');
+      const [, , token, ...rest] = path.split('/');
+      const job = renderJobs.get(token);
+      if (!hostOk || !job) return send(res, 404, { error: 'No such render job.' });
+      const chunks = [];
+      req.on('data', (d) => chunks.push(d));
+      req.on('end', async () => {
+        try { await job.receive(rest.join('/'), Buffer.concat(chunks)); send(res, 200, { ok: true }); } catch (e) { send(res, 500, { error: e.message }); }
+      });
+      return;
+    }
     try {
       if (path === '/api/events') {
         res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store', connection: 'keep-alive' });
@@ -81,6 +113,37 @@ export function startServer({ port = 4317, host = '127.0.0.1', onListen } = {}) 
         return send(res, 200, list);
       }
       if (path === '/api/providers') return send(res, 200, await detectProviders());
+      if (path === '/api/writers') {
+        const found = await detectProviders();
+        const prefs = readJSON(PREFS(), {});
+        const local = found.filter((p) => p.local).map((p) => ({ id: p.id, name: p.name, base: p.base, kind: 'local', connected: true, models: p.models }));
+        if (!local.some((p) => p.id === 'ollama')) local.unshift({ id: 'ollama', name: 'Ollama', kind: 'local', connected: false, models: [] });
+        const cloud = Object.entries(CLOUD).map(([id, p]) => {
+          const f = found.find((x) => x.id === id);
+          const k = getKey(id, p.env);
+          return { id, name: p.name, kind: 'cloud', connected: !!f?.running, keySource: k?.source || null, keyMask: k ? mask(k.key) : null, models: f?.models || [], error: f?.error || null, keyUrl: p.keyUrl, keyHint: p.keyHint, needsBase: id === 'custom', base: id === 'custom' ? readCustomBase() : null, fromEnv: !!p.env.find((n) => process.env[n]) };
+        });
+        return send(res, 200, { providers: [...local, ...cloud], last: { provider: prefs.provider || null, model: prefs.model || null } });
+      }
+      if (path === '/api/writers/connect' && req.method === 'POST') {
+        const { provider, key, base } = await readBody(req);
+        const p = CLOUD[provider];
+        if (!p) return send(res, 400, { error: 'Unknown provider.' });
+        const useKey = String(key || '').trim() || getKey(provider, p.env)?.key;
+        if (!useKey) return send(res, 400, { error: 'Paste an API key first.' });
+        const b = provider === 'custom' ? String(base || '').trim().replace(/\/$/, '') : p.base;
+        if (provider === 'custom' && !/^https?:\/\//.test(b)) return send(res, 400, { error: 'The base URL needs to start with https://' });
+        let models;
+        try { models = await listCloudModels(provider, useKey, b); } catch (e) { return send(res, 400, { error: e.message }); }
+        const where = key ? setKey(provider, useKey) : null;
+        if (provider === 'custom') writeJSON(PREFS(), { ...readJSON(PREFS(), {}), customBase: b });
+        return send(res, 200, { models, savedTo: where, keyMask: mask(useKey) });
+      }
+      if (path === '/api/writers/disconnect' && req.method === 'POST') {
+        const { provider } = await readBody(req);
+        if (!CLOUD[provider]) return send(res, 400, { error: 'Unknown provider.' });
+        return send(res, 200, { removed: deleteKey(provider), stillInEnv: CLOUD[provider].env.find((n) => process.env[n]) || null });
+      }
       const m = path.match(/^\/api\/projects\/([^/]+)(\/.*)?$/);
       if (m) {
         const p = find(m[1]);
@@ -140,6 +203,24 @@ export function startServer({ port = 4317, host = '127.0.0.1', onListen } = {}) 
           }
           return send(res, 200, { mode: 'search', sources });
         }
+        if (sub === '/writer' && req.method === 'POST') {
+          const { provider, model, base, name } = await readBody(req);
+          if (busy.get(p.id)) return send(res, 409, { error: 'An update is already running.' });
+          const cfg = { ...course.config };
+          if (!provider || provider === 'none') Object.assign(cfg, { provider: 'none', model: null, base: null, name: null });
+          else {
+            if (!model) return send(res, 400, { error: 'Choose a model.' });
+            if (CLOUD[provider] && !getKey(provider, CLOUD[provider].env)) return send(res, 400, { error: `Connect ${CLOUD[provider].name} first.` });
+            Object.assign(cfg, { provider, model, name: name || CLOUD[provider]?.name || provider, base: CLOUD[provider] ? (provider === 'custom' ? base || readCustomBase() : null) : base || null });
+          }
+          const full = loadCourse(p.root);
+          if (!full.writer) full.writer = { provider: full.config?.provider || 'none', model: full.config?.model || null };
+          full.config = cfg;
+          writeJSON(join(loreDir(p.root), 'course.json'), full);
+          try { watched.set(p.id, { h: head(p.root), m: statSync(join(loreDir(p.root), 'course.json')).mtimeMs }); } catch {}
+          writeJSON(PREFS(), { ...readJSON(PREFS(), {}), provider: cfg.provider === 'none' ? null : cfg.provider, model: cfg.model });
+          return send(res, 200, { config: cfg });
+        }
         if (sub === '/refresh' && req.method === 'GET') {
           res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store' });
           if (busy.get(p.id)) { res.write(`data: ${JSON.stringify({ type: 'error', message: 'An update is already running.' })}\n\n`); return res.end(); }
@@ -154,6 +235,8 @@ export function startServer({ port = 4317, host = '127.0.0.1', onListen } = {}) 
             res.write(`data: ${JSON.stringify({ type: 'error', message: e.message })}\n\n`);
           } finally {
             busy.set(p.id, false);
+            // This update was asked for here, so don't also announce it as a background update.
+            try { watched.set(p.id, { h: head(p.root), m: statSync(join(loreDir(p.root), 'course.json')).mtimeMs }); } catch {}
             res.end();
           }
           return;
@@ -171,7 +254,7 @@ export function startServer({ port = 4317, host = '127.0.0.1', onListen } = {}) 
   return new Promise((resolve, reject) => {
     const tryPort = (pt, n = 0) => {
       server.once('error', (e) => { if (e.code === 'EADDRINUSE' && n < 20) tryPort(pt + 1, n + 1); else reject(e); });
-      server.listen(pt, host, () => { const url = `http://${host === '0.0.0.0' ? 'localhost' : host}:${pt}`; onListen?.(url); resolve({ server, url, port: pt }); });
+      server.listen(pt, host, () => { const real = server.address().port; const url = `http://${host === '0.0.0.0' ? 'localhost' : host}:${real}`; onListen?.(url); resolve({ server, url, port: real }); });
     };
     tryPort(port);
   });

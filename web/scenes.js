@@ -2,6 +2,7 @@
 // so any moment can be rendered exactly (seeking, thumbnails, future video export).
 import { esc, tokenizeLine, familyOf } from './hl.js';
 import { Iso, makeFigure, clamp, ease, prog } from './figures.js';
+import { makeFigure as makeMachine } from './machine/figure.js';
 
 const W = 1280, H = 720;
 
@@ -114,7 +115,8 @@ function hook(scene) {
       });
       if (d.subtitle) {
         const kk = ease(prog(t, 1.6 + q.length * 0.2, 0.8));
-        wrap(d.subtitle, 78).slice(0, 2).forEach((l, i) => { s += `<text x="640" y="${qY + q.length * 62 + 26 + i * 32}" text-anchor="middle" class="sx-sub" opacity="${(kk * 0.9).toFixed(2)}">${esc(l)}</text>`; });
+        // the subtitle stays above the captions; a long question leaves no room for it
+        wrap(d.subtitle, 78).slice(0, 2).filter((_, i) => qY + q.length * 62 + 26 + i * 32 <= 545).forEach((l, i) => { s += `<text x="640" y="${qY + q.length * 62 + 26 + i * 32}" text-anchor="middle" class="sx-sub" opacity="${(kk * 0.9).toFixed(2)}">${esc(l)}</text>`; });
       }
       return s;
     },
@@ -314,17 +316,24 @@ function terminal(scene, ctx) {
 
 // ───────────── takeaways ─────────────
 function takeaways(scene, ctx) {
-  const items = (scene.data?.items || []).slice(0, 5);
+  const lead = scene.data?.lead ? wrap(scene.data.lead, 62).slice(0, 3) : null;
+  const items = (scene.data?.items || []).slice(0, lead ? 3 : 5);
+  const top = lead ? 200 + lead.length * 40 + 60 : 200;
   return {
     static: '',
     frame(t) {
       const dur = ctx.dur || 8;
-      let s = eyebrow('Takeaways', t) + headline(scene.title, t);
-      const step = Math.min(1.4, (dur * 0.7) / Math.max(1, items.length));
-      const curI = Math.floor((t - 0.5) / step);
+      let s = eyebrow(lead ? 'What this explains' : 'Takeaways', t) + headline(scene.title, t);
+      if (lead) {
+        const k = ease(prog(t, 0.3, 0.7));
+        s += `<g opacity="${k}"><rect x="72" y="190" width="4" height="${lead.length * 40 + 8}" rx="2" fill="${STAGE.hl}" filter="url(#glow)"/>${lead.map((l, i) => `<text x="100" y="${222 + i * 40}" class="sx-item" style="font-size:28px">${esc(l)}</text>`).join('')}</g>`;
+      }
+      const t0 = lead ? 1.6 : 0.5;
+      const step = Math.min(1.4, (dur * 0.7 - (t0 - 0.5)) / Math.max(1, items.length));
+      const curI = Math.floor((t - t0) / step);
       items.forEach((it, i) => {
-        const k = ease(prog(t, 0.5 + i * step, 0.6));
-        const y = 200 + i * 88;
+        const k = ease(prog(t, t0 + i * step, 0.6));
+        const y = top + i * 88;
         const on = i === curI;
         const lines = wrap(it, 58).slice(0, 2);
         s += `<g opacity="${k}" transform="translate(${((1 - k) * 40).toFixed(1)} 0)">${glassCard(72, y, 860, 72, { r: 14, stroke: on ? 'rgba(247,192,74,.5)' : undefined })}<circle cx="112" cy="${y + 36}" r="14" fill="${on ? STAGE.hl : '#1B2A4A'}" stroke="${STAGE.hl}" stroke-width="1.5" ${on ? 'filter="url(#glow)"' : ''}/><path d="M 105 ${y + 36} l 5 5 l 9 -10" fill="none" stroke="${on ? '#0B1326' : STAGE.hl}" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>${lines.map((l, j) => `<text x="146" y="${y + (lines.length === 1 ? 44 : 32 + j * 28)}" class="sx-item">${esc(l)}</text>`).join('')}</g>`;
@@ -458,11 +467,172 @@ function figure(scene) {
   };
 }
 
+// Width of a line of stage text, measured with the font the stage actually uses.
+let measureCtx = null;
+function textWidth(text, font) {
+  if (typeof document === 'undefined') return text.length * 11;
+  if (!measureCtx) measureCtx = document.createElement('canvas').getContext('2d');
+  const fam = getComputedStyle(document.documentElement).getPropertyValue('--ui').trim() || 'sans-serif';
+  measureCtx.font = `${font} ${fam}`;
+  return measureCtx.measureText(text).width;
+}
+
+// When does the correction land? With a cast, when the second voice starts. In a stream of thought,
+// on the thought after the wrong guess is caught (the third line). Uses recorded timings when there are any.
+function revealTime(scene, dur, fallback = 0.45) {
+  const lead = scene.lead || 0;
+  const lines = scene.lines;
+  const solo = lines?.length && lines.every((l) => l.who === lines[0].who);
+  const k = !lines?.length ? -1 : solo ? Math.min(2, lines.length - 1) : lines.findIndex((l) => l.who !== 'hero');
+  const sents = scene.audio?.sentences;
+  if (sents?.length) {
+    const head = k > 0 ? lines[k].text.split(/\s+/).slice(0, 3).join(' ') : null;
+    const s = head ? sents.find((x) => x.text.startsWith(head)) : !lines ? sents.find((x) => /^Not quite\b/.test(x.text)) : null;
+    if (s) return lead + s.start;
+  }
+  if (lines?.length) {
+    const words = lines.map((l) => l.text.split(/\s+/).length);
+    const before = words.slice(0, Math.max(0, k)).reduce((a, b) => a + b, 0);
+    return k > 0 ? (before / words.reduce((a, b) => a + b, 0)) * dur : dur * fallback;
+  }
+  const n = scene.narration || '';
+  const i = n.indexOf('Not quite.');
+  return i > 0 ? (i / n.length) * (dur - (scene.pause || 0)) : dur * fallback;
+}
+
+// ───────────── predict: a question, then time to think ─────────────
+function predict(scene, ctx) {
+  const d = scene.data || {};
+  const q = wrap(d.question || scene.title, 34).slice(0, 3);
+  const opts = (d.options || []).slice(0, 4);
+  const pause = scene.pause || 2.5;
+  return {
+    static: '',
+    frame(t) {
+      const dur = ctx.dur || 10;
+      let s = eyebrow('Your guess', t);
+      const qy = opts.length ? 230 : 300;
+      q.forEach((l, i) => {
+        const k = ease(prog(t, 0.2 + i * 0.18, 0.7));
+        s += `<text x="640" y="${qy + i * 62}" text-anchor="middle" class="sx-question" opacity="${k}" transform="translate(0 ${((1 - k) * 22).toFixed(1)})">${esc(l)}</text>`;
+      });
+      if (opts.length) {
+        const gap = 20, w = Math.min(270, (W - 144 - gap * (opts.length - 1)) / opts.length);
+        const x0 = (W - (w * opts.length + gap * (opts.length - 1))) / 2;
+        opts.forEach((o, i) => {
+          const k = ease(prog(t, 0.9 + i * 0.15, 0.6));
+          const x = x0 + i * (w + gap), y = qy + q.length * 62 + 40;
+          const label = o.length > 22 ? o.slice(0, 21) + '…' : o;
+          s += `<g opacity="${k}" transform="translate(0 ${((1 - k) * 18).toFixed(1)})">${glassCard(x, y, w, 76, { r: 14 })}<text x="${x + 22}" y="${y + 47}" class="sx-small">${String.fromCharCode(65 + i)}</text><text x="${x + 48}" y="${y + 47}" class="sx-item">${esc(label)}</text></g>`;
+        });
+      }
+      // a ring that fills while the viewer thinks
+      const start = Math.max(0.5, dur - pause - 0.4);
+      const k = clamp((t - start) / pause, 0, 1);
+      if (t > start - 0.4) {
+        const r = 30, cx = 640, cy = opts.length ? 600 : 560, C = 2 * Math.PI * r;
+        const o = ease(prog(t, start - 0.4, 0.4));
+        s += `<g opacity="${o}"><circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="${STAGE.rule}" stroke-width="4"/><circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="${STAGE.hl}" stroke-width="4" stroke-linecap="round" stroke-dasharray="${C.toFixed(1)}" stroke-dashoffset="${(C * (1 - k)).toFixed(1)}" transform="rotate(-90 ${cx} ${cy})"/><text x="${cx}" y="${cy + 7}" text-anchor="middle" class="sx-small" style="fill:${STAGE.ink}">think</text></g>`;
+      }
+      return s;
+    },
+  };
+}
+
+// ───────────── contrast: the common guess, struck through, and what really happens ─────────────
+function contrast(scene, ctx) {
+  const d = scene.data || {};
+  const wrongL = wrap(d.wrong, 30).slice(0, 6);
+  const rightL = wrap(d.right, 30).slice(0, 7);
+  return {
+    static: '',
+    frame(t) {
+      const dur = ctx.dur || 10;
+      const at = Math.max(1.2, revealTime(scene, dur));
+      let s = eyebrow('Before we go on', t) + headline(scene.title, t);
+      const x1 = 72, x2 = 664, y = 196, w = 544, h = 330;
+      const k1 = ease(prog(t, 0.3, 0.7));
+      const strike = ease(prog(t, at - 0.2, 0.7));
+      s += `<g opacity="${(k1 * (1 - strike * 0.45)).toFixed(2)}" transform="translate(0 ${((1 - k1) * 20).toFixed(1)})">${glassCard(x1, y, w, h, { r: 18 })}`;
+      s += `<text x="${x1 + 32}" y="${y + 52}" class="sx-cap">The common guess</text>`;
+      wrongL.forEach((l, i) => { s += `<text x="${x1 + 32}" y="${y + 112 + i * 40}" class="sx-item">${esc(l)}</text>`; });
+      if (strike > 0) wrongL.forEach((l, i) => { const lw = Math.min(w - 64, textWidth(l, '600 25px')); s += `<rect x="${x1 + 32}" y="${y + 103 + i * 40}" width="${(lw * clamp(strike * wrongL.length - i, 0, 1)).toFixed(1)}" height="3" rx="1.5" fill="${STAGE.bad}"/>`; });
+      s += `<g opacity="${strike}"><text x="${x1 + w - 32}" y="${y + 52}" text-anchor="end" class="sx-cap" style="fill:${STAGE.bad}">✕  Not quite</text></g></g>`;
+      const k2 = ease(prog(t, at, 0.8));
+      s += `<g opacity="${k2}" transform="translate(${((1 - k2) * 30).toFixed(1)} 0)">${glassCard(x2, y, w, h, { r: 18, accent: STAGE.hl, stroke: 'rgba(247,192,74,.5)' })}`;
+      s += `<text x="${x2 + 32}" y="${y + 52}" class="sx-cap" style="fill:${STAGE.hl}">✓  What really happens</text>`;
+      rightL.forEach((l, i) => { s += `<text x="${x2 + 32}" y="${y + 112 + i * 40}" class="sx-item">${esc(l)}</text>`; });
+      return s + '</g>';
+    },
+  };
+}
+
+// ───────────── check: one question that only understanding can answer ─────────────
+function check(scene, ctx = {}) {
+  const d = scene.data || {};
+  const q = wrap(d.q || scene.title, 36).slice(0, 3);
+  // In the player the options are real buttons laid over the stage; stills draw them.
+  const opts = ctx.interactive ? [] : (d.options || []).slice(0, 4);
+  return {
+    static: '',
+    frame(t) {
+      let s = eyebrow('Check yourself', t);
+      q.forEach((l, i) => {
+        const k = ease(prog(t, 0.2 + i * 0.15, 0.7));
+        s += `<text x="72" y="${170 + i * 58}" class="sx-question" style="font-size:44px" opacity="${k}">${esc(l)}</text>`;
+      });
+      opts.forEach((o, i) => {
+        const k = ease(prog(t, 0.8 + i * 0.15, 0.6));
+        const y = 170 + q.length * 58 + 30 + i * 84;
+        const lines = wrap(o, 70).slice(0, 2);
+        s += `<g opacity="${k}">${glassCard(72, y, 900, 68, { r: 14 })}<text x="104" y="${y + 43}" class="sx-cap" style="fill:${STAGE.hl}">${String.fromCharCode(65 + i)}</text>${lines.map((l, j) => `<text x="146" y="${y + (lines.length === 1 ? 43 : 30 + j * 26)}" class="sx-item" style="font-size:${lines.length === 1 ? 24 : 20}px">${esc(l)}</text>`).join('')}</g>`;
+      });
+      return s;
+    },
+  };
+}
+
+// ───────────── episode: the title card for a story episode ─────────────
+export function portrait(cx, cy, r, person, { speaking = false, t = 0 } = {}) {
+  const ring = speaking ? `<circle cx="${cx}" cy="${cy}" r="${r + 6 + Math.sin(t * 6) * 1.5}" fill="none" stroke="${person.color}" stroke-width="2.5" opacity=".9"/>` : '';
+  return `${ring}<circle cx="${cx}" cy="${cy}" r="${r}" fill="#0B1326" stroke="${person.color}" stroke-width="2"/><circle cx="${cx}" cy="${cy - r * 0.22}" r="${r * 0.3}" fill="${person.color}" opacity=".85"/><path d="M ${cx - r * 0.56} ${cy + r * 0.62} a ${r * 0.56} ${r * 0.5} 0 0 1 ${r * 1.12} 0" fill="${person.color}" opacity=".85"/>`;
+}
+function episode(scene) {
+  const d = scene.data || {};
+  const title = wrap(d.title || '', 26).slice(0, 2);
+  const cast = d.cast || [];
+  return {
+    static: '',
+    frame(t) {
+      let s = '';
+      const k0 = ease(prog(t, 0.1, 0.7));
+      s += `<text x="640" y="190" text-anchor="middle" class="sx-cap" opacity="${k0}">${esc(d.season || '')}</text>`;
+      s += `<text x="640" y="236" text-anchor="middle" class="sx-eyebrow" opacity="${k0}">Episode ${d.n}</text>`;
+      title.forEach((l, i) => { const k = ease(prog(t, 0.35 + i * 0.15, 0.8)); s += `<text x="640" y="${318 + i * 66}" text-anchor="middle" class="sx-question" style="font-size:60px" opacity="${k}" transform="translate(0 ${((1 - k) * 20).toFixed(1)})">${esc(l)}</text>`; });
+      const k2 = ease(prog(t, 0.9, 0.7));
+      s += `<text x="640" y="${318 + title.length * 66 + 10}" text-anchor="middle" class="sx-sub" opacity="${k2}">${esc(`${d.day || ''}, ${d.time || ''}${d.set ? ` · ${d.set}` : ''}`)}</text>`;
+      const n = cast.length, gap = 300, x0 = 640 - ((n - 1) * gap) / 2;
+      cast.forEach((p, i) => {
+        const k = ease(prog(t, 1.2 + i * 0.15, 0.6));
+        const x = x0 + i * gap, y = 560;
+        s += `<g opacity="${k}">${portrait(x - 70, y, 26, p)}<text x="${x - 32}" y="${y - 2}" class="sx-item" style="font-size:21px">${esc(p.name)}</text><text x="${x - 32}" y="${y + 24}" class="sx-small" style="font-size:15px">${esc(p.role.length > 24 ? p.role.slice(0, 23) + '…' : p.role)}</text></g>`;
+      });
+      return s;
+    },
+  };
+}
+
 // ───────────── older course formats ─────────────
 const title = (scene) => hook({ ...scene, data: { eyebrow: scene.data?.eyebrow, question: scene.title, subtitle: scene.data?.subtitle } });
 function flow(scene, ctx) { return journey({ ...scene, data: { stops: (scene.data?.nodes || []).map((n) => ({ label: n.label, sub: (n.symbols || []).join(', '), path: n.path })) } }, ctx); }
 
-export const SCENES = { hook, stats, cast, journey, code, terminal, takeaways, arch, tree, deps, figure, title, bullets: takeaways, flow };
+// A machine: an imagined physical object drawn live from its design (see web/machine/figure.js).
+function machine(scene, ctx) {
+  const f = makeMachine(scene.data.machine, { dur: ctx.dur || scene.dur || 16, sceneTitle: scene.title, card: { x: 36, y: 22, w: 1208, h: 528 } });
+  return { static: '', paper: true, frame: (t) => `<rect class="mk-page" width="${W}" height="${H}"/>${f.frame(t)}` };
+}
+
+export const SCENES = { hook, stats, cast, journey, code, terminal, takeaways, arch, tree, deps, figure, title, bullets: takeaways, flow, predict, contrast, check, episode, machine };
 
 export function makeScene(scene, ctx) {
   return (SCENES[scene.kind] || takeaways)(scene, ctx);
@@ -471,8 +641,11 @@ export function makeScene(scene, ctx) {
 /** A whole frame (background + scene) as one SVG string: used for thumbnails. */
 export function stillFrame(scene, course, t) {
   const r = makeScene(scene, { pal: STAGE, course, dur: scene.dur });
+  if (r.paper) return `<svg viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg" class="still paper" data-paper="${paperTheme()}">${r.frame(scene.dur ? scene.dur * 0.5 : 8)}</svg>`;
   return `<svg viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg" class="still"><defs>${STAGE_DEFS}</defs>${backdrop(t)}${r.static}${r.frame(t)}<rect width="${W}" height="${H}" fill="url(#vignette)"/></svg>`;
 }
+/** Machine figures follow the app's look: dark paper in the dark look, light paper otherwise. */
+export const paperTheme = () => (typeof document !== 'undefined' && document.documentElement.dataset.skin === 'theater' ? 'dark' : 'light');
 
 let measurer = null;
 function bbox(svgInner) {

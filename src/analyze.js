@@ -1,3 +1,4 @@
+import { LoreError } from './util.js';
 import { posix, basename } from 'node:path';
 import { scan, languageStats, gitInfo, CODE_FAMILIES } from './scan.js';
 import { extractSymbols, extractImports, buildResolver, fileDoc } from './symbols.js';
@@ -182,7 +183,7 @@ function setupSteps(man, readme, files) {
     const raw = b.code.split('\n');
     const prompted = raw.some((l) => /^\s*[$>]\s/.test(l));
     const cmd = raw.filter((l) => (prompted ? /^\s*[$>]\s/.test(l) : !/^\s/.test(l))).map((l) => l.replace(/^\s*[$>]\s?/, '')).filter((l) => l.trim() && !l.trim().startsWith('#')).slice(0, 3).join('\n');
-    if (cmd.length < 200) add(/install/i.test(cmd) ? 'Install' : /test/i.test(cmd) ? 'Run the tests' : 'Try it', cmd, 'README');
+    if (/^[\w./-]+(?:\s|$)/.test(cmd) && cmd.length < 200) add(/install/i.test(cmd) ? 'Install' : /test/i.test(cmd) ? 'Run the tests' : 'Try it', cmd, 'README');
   }
   return steps.slice(0, 9);
 }
@@ -322,9 +323,11 @@ export function analyze(root, opts = {}) {
   }));
 
   const name = man.name || readme.title || basename(root);
+  if (!code.length) throw new LoreError(`No source code found in ${root}. Run lore inside a repository, or point it at one with --dir.`);
   return {
     root,
-    name: String(name).replace(/^@[^/]+\//, ''),
+    // a package name like "hono" reads as a title once capitalised; names with dashes stay as written
+    name: String(name).replace(/^@[^/]+\//, '').replace(/^[a-z][a-z0-9]*$/, (w) => w[0].toUpperCase() + w.slice(1)),
     description: man.description || readme.summary || '',
     git: gitInfo(root),
     totals: { files: files.length, codeFiles: code.length, loc: code.reduce((a, f) => a + f.loc, 0), symbols: [...symbolsByFile.values()].reduce((a, s) => a + s.length, 0) },

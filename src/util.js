@@ -22,6 +22,9 @@ export const c = {
   hl: (s) => (useColor ? `\x1b[38;2;27;36;51m\x1b[48;2;242;193;78m${s}\x1b[0m` : String(s)),
 };
 
+/** An error the person can fix: shown as a plain message, without a stack trace. */
+export class LoreError extends Error {}
+
 export const sha1 = (s) => createHash('sha1').update(s).digest('hex');
 export const shortHash = (s) => sha1(s).slice(0, 10);
 
