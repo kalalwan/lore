@@ -1,0 +1,3521 @@
+[
+  {
+    "id": "vertigo",
+    "project": "Three.js",
+    "title": "How does a movie bend a hallway?",
+    "links": [
+      "https://github.com/mrdoob/three.js/blob/61de141e9c36721b1a339eb497f3b9f6a9d68bdb/src/cameras/PerspectiveCamera.js#L189-L197",
+      "https://github.com/mrdoob/three.js/blob/61de141e9c36721b1a339eb497f3b9f6a9d68bdb/src/cameras/PerspectiveCamera.js#L353-L377"
+    ],
+    "slides": [
+      {
+        "type": "effect",
+        "stage": "In the director’s chair",
+        "title": "How does a movie bend a hallway?",
+        "caption": "Watch the floating diamond. It stays the same size while the world behind it swells. The hallway is perfectly still. What moved?",
+        "mode": "both",
+        "from": 0,
+        "to": 1
+      },
+      {
+        "type": "effect",
+        "stage": "One change",
+        "title": "Walk the camera backwards",
+        "caption": "The diamond was close. The skyline was already far away. Moving back shrinks the diamond much faster. Use [ and ] to move the camera yourself.",
+        "mode": "move",
+        "from": 0,
+        "to": 1
+      },
+      {
+        "type": "effect",
+        "stage": "One change",
+        "title": "Stand still and zoom in",
+        "caption": "Imagine cropping a photo and enlarging the middle. Everything in the picture grows by the same factor. You haven’t changed where you’re standing.",
+        "mode": "zoom",
+        "from": 0,
+        "to": 1
+      },
+      {
+        "type": "effect",
+        "stage": "Put them together",
+        "title": "Double the distance. Double the zoom.",
+        "caption": "When the camera is twice as far from the diamond, twice the zoom cancels the change. The skyline is nowhere near twice as far away. It grows. This is a dolly zoom.",
+        "mode": "both",
+        "from": 0,
+        "to": 1
+      },
+      {
+        "type": "quiz",
+        "stage": "Try it",
+        "title": "What if the skyline were painted on a flat board right beside the diamond?",
+        "caption": "Choose an answer with 1, 2 or 3.",
+        "quiz": {
+          "question": "What if the skyline were painted on a flat board right beside the diamond?",
+          "options": [
+            "Both would keep their size",
+            "Only the skyline would grow",
+            "Only the diamond would shrink"
+          ],
+          "answer": 0,
+          "explain": "Objects at the same distance get the same compensation. The illusion needs depth."
+        }
+      }
+    ]
+  },
+  {
+    "id": "key",
+    "project": "FFmpeg",
+    "title": "Why did the spaceship lose a window?",
+    "links": [
+      "https://github.com/FFmpeg/FFmpeg/blob/46e252448690d1b497dbf80b11c8230e2c20a63f/libavfilter/vf_colorkey.c#L46-L61",
+      "https://github.com/FFmpeg/FFmpeg/blob/46e252448690d1b497dbf80b11c8230e2c20a63f/libavfilter/vf_colorkey.c#L218-L219"
+    ],
+    "slides": [
+      {
+        "type": "effect",
+        "stage": "Behind the scenes",
+        "title": "Why did the spaceship lose a window?",
+        "caption": "A tiny model was filmed against green cloth. Let the editor replace green with space. Watch the shadow on the cloth and the color of the window.",
+        "mode": "key",
+        "from": 0,
+        "to": 1
+      },
+      {
+        "type": "effect",
+        "stage": "Too strict",
+        "title": "One shade is never enough",
+        "caption": "The bright cloth disappears. The folds are a slightly darker green, so they stay. Imagine measuring the distance from each color to the green we chose.",
+        "mode": "key",
+        "from": 0,
+        "to": 0.07
+      },
+      {
+        "type": "effect",
+        "stage": "Just enough",
+        "title": "Make room for the shadows",
+        "caption": "The editor now accepts nearby shades. The last fold disappears while the glass survives. Press ] to widen the range until you can see stars through the window.",
+        "mode": "key",
+        "from": 0.07,
+        "to": 0.23
+      },
+      {
+        "type": "effect",
+        "stage": "Too generous",
+        "title": "Even the window turns invisible",
+        "caption": "With a wide enough range, the glass counts as green too. FFmpeg sets those pixels to transparent. Another layer supplies the stars. Use [ to bring the window back.",
+        "mode": "key",
+        "from": 0.23,
+        "to": 0.85
+      },
+      {
+        "type": "quiz",
+        "stage": "Try it",
+        "title": "The actor’s shirt is exactly the same green as the backdrop. Can a stricter color cutoff save just the shirt?",
+        "caption": "Choose an answer with 1, 2 or 3.",
+        "quiz": {
+          "question": "The actor’s shirt is exactly the same green as the backdrop. Can a stricter color cutoff save just the shirt?",
+          "options": [
+            "Yes, use a tiny range",
+            "No, both colors match equally",
+            "Yes, use the widest range"
+          ],
+          "answer": 1,
+          "explain": "A color check alone cannot tell them apart. Change the clothing or mark the area to protect."
+        }
+      }
+    ]
+  },
+  {
+    "id": "mix",
+    "project": "FFmpeg",
+    "title": "Why does the dance floor go quiet?",
+    "links": [
+      "https://github.com/FFmpeg/FFmpeg/blob/46e252448690d1b497dbf80b11c8230e2c20a63f/libavfilter/af_afade.c#L76-L90",
+      "https://github.com/FFmpeg/FFmpeg/blob/46e252448690d1b497dbf80b11c8230e2c20a63f/libavfilter/af_afade.c#L506-L513"
+    ],
+    "slides": [
+      {
+        "type": "effect",
+        "stage": "In the booth",
+        "title": "Why does the dance floor go quiet?",
+        "caption": "A DJ slides from one song to another. The colored waves show how much of each song gets through. Watch the power meter halfway across. No speakers needed.",
+        "mode": "linear",
+        "from": 0,
+        "to": 0.5
+      },
+      {
+        "type": "effect",
+        "stage": "The dip",
+        "title": "Two halves can make half",
+        "caption": "Use two equally strong, unrelated tracks. Halving the wave height quarters its power. A quarter plus a quarter leaves only half the original average power.",
+        "mode": "linear",
+        "from": 1,
+        "to": 0.5
+      },
+      {
+        "type": "effect",
+        "stage": "The fix",
+        "title": "Bend the fade",
+        "caption": "Follow a quarter circle instead of a straight line. Both tracks reach about 71% in the middle. Squaring and adding those amounts gives roughly 100% power. Try [ and ] to mix.",
+        "mode": "sine",
+        "from": 0,
+        "to": 0.5
+      },
+      {
+        "type": "quiz",
+        "stage": "Try it",
+        "title": "The meter assumes unrelated songs. What if you mix two perfectly aligned copies of the same song?",
+        "caption": "Choose an answer with 1, 2 or 3.",
+        "quiz": {
+          "question": "The meter assumes unrelated songs. What if you mix two perfectly aligned copies of the same song?",
+          "options": [
+            "The copies cancel out",
+            "Nothing changes",
+            "Their waves reinforce each other"
+          ],
+          "answer": 2,
+          "explain": "Matching waves add directly. Two copies at 71% can make a peak near 142%. This meter predicts average power for unrelated tracks only."
+        }
+      }
+    ]
+  },
+  {
+    "id": "guided-first-design",
+    "project": "Jinja 2.11.3",
+    "title": "Three menus share a name. Which one gets printed?",
+    "slides": [
+      {
+        "type": "cover",
+        "stage": "Imagine",
+        "title": "Three menus share a name. Which one gets printed?",
+        "caption": "Your café fills a ready-made menu design with today’s dishes. There’s a local design, a winter special and the usual one. Does the newest one win?",
+        "visual": "stack",
+        "labels": [
+          "Local café",
+          "Winter special",
+          "Usual designs"
+        ],
+        "values": [
+          "Hand lettering",
+          "Snowflakes",
+          "Plain type"
+        ],
+        "sources": [
+          {
+            "file": "jinja2/loaders.py",
+            "line": 412,
+            "why": "Jinja keeps the search order that the café supplied."
+          },
+          {
+            "file": "jinja2/loaders.py",
+            "line": 426,
+            "why": "A successful search returns the design immediately. There is no round of comparing dates."
+          },
+          {
+            "file": "jinja2/loaders.py",
+            "line": 399,
+            "why": "A missing design gives the next folder a turn."
+          }
+        ],
+        "pick": 0
+      },
+      {
+        "type": "predict",
+        "stage": "Predict",
+        "title": "All three have a menu",
+        "caption": "One name, three folders. Will the winter menu win just because it is newer?",
+        "visual": "stack",
+        "labels": [
+          "Local café",
+          "Winter special",
+          "Usual designs"
+        ],
+        "values": [
+          "Hand lettering",
+          "Snowflakes",
+          "Plain type"
+        ],
+        "sources": [
+          {
+            "file": "jinja2/loaders.py",
+            "line": 412,
+            "why": "Jinja keeps the search order that the café supplied."
+          },
+          {
+            "file": "jinja2/loaders.py",
+            "line": 426,
+            "why": "A successful search returns the design immediately. There is no round of comparing dates."
+          },
+          {
+            "file": "jinja2/loaders.py",
+            "line": 399,
+            "why": "A missing design gives the next folder a turn."
+          }
+        ],
+        "pick": 0
+      },
+      {
+        "type": "result",
+        "stage": "Reveal",
+        "title": "All three have a menu",
+        "caption": "Even a brand-new winter design loses to the older local menu. The local folder comes first.",
+        "visual": "stack",
+        "labels": [
+          "Local café",
+          "Winter special",
+          "Usual designs"
+        ],
+        "values": [
+          "Hand lettering",
+          "Snowflakes",
+          "Plain type"
+        ],
+        "sources": [
+          {
+            "file": "jinja2/loaders.py",
+            "line": 412,
+            "why": "Jinja keeps the search order that the café supplied."
+          },
+          {
+            "file": "jinja2/loaders.py",
+            "line": 426,
+            "why": "A successful search returns the design immediately. There is no round of comparing dates."
+          },
+          {
+            "file": "jinja2/loaders.py",
+            "line": 399,
+            "why": "A missing design gives the next folder a turn."
+          }
+        ],
+        "pick": 1
+      },
+      {
+        "type": "predict",
+        "stage": "Predict",
+        "title": "No local menu",
+        "caption": "Take the local menu away. Where does the search stop this time?",
+        "visual": "stack",
+        "labels": [
+          "Local café",
+          "Winter special",
+          "Usual designs"
+        ],
+        "values": [
+          "Empty",
+          "Snowflakes",
+          "Plain type"
+        ],
+        "sources": [
+          {
+            "file": "jinja2/loaders.py",
+            "line": 412,
+            "why": "Jinja keeps the search order that the café supplied."
+          },
+          {
+            "file": "jinja2/loaders.py",
+            "line": 426,
+            "why": "A successful search returns the design immediately. There is no round of comparing dates."
+          },
+          {
+            "file": "jinja2/loaders.py",
+            "line": 399,
+            "why": "A missing design gives the next folder a turn."
+          }
+        ],
+        "pick": 0
+      },
+      {
+        "type": "result",
+        "stage": "Reveal",
+        "title": "No local menu",
+        "caption": "The first folder comes up empty, so the winter design gets printed.",
+        "visual": "stack",
+        "labels": [
+          "Local café",
+          "Winter special",
+          "Usual designs"
+        ],
+        "values": [
+          "Empty",
+          "Snowflakes",
+          "Plain type"
+        ],
+        "sources": [
+          {
+            "file": "jinja2/loaders.py",
+            "line": 412,
+            "why": "Jinja keeps the search order that the café supplied."
+          },
+          {
+            "file": "jinja2/loaders.py",
+            "line": 426,
+            "why": "A successful search returns the design immediately. There is no round of comparing dates."
+          },
+          {
+            "file": "jinja2/loaders.py",
+            "line": 399,
+            "why": "A missing design gives the next folder a turn."
+          }
+        ],
+        "pick": 2
+      },
+      {
+        "type": "predict",
+        "stage": "Predict",
+        "title": "Ask for a receipt",
+        "caption": "Keep all those menus. Ask for a receipt instead. Can a folder full of menus help?",
+        "visual": "stack",
+        "labels": [
+          "Local café",
+          "Winter special",
+          "Usual designs"
+        ],
+        "values": [
+          "Empty",
+          "Empty",
+          "Plain receipt"
+        ],
+        "sources": [
+          {
+            "file": "jinja2/loaders.py",
+            "line": 412,
+            "why": "Jinja keeps the search order that the café supplied."
+          },
+          {
+            "file": "jinja2/loaders.py",
+            "line": 426,
+            "why": "A successful search returns the design immediately. There is no round of comparing dates."
+          },
+          {
+            "file": "jinja2/loaders.py",
+            "line": 399,
+            "why": "A missing design gives the next folder a turn."
+          }
+        ],
+        "pick": 0
+      },
+      {
+        "type": "result",
+        "stage": "Reveal",
+        "title": "Ask for a receipt",
+        "caption": "A folder full of menus is no help when the name you need is receipt. The usual collection supplies one.",
+        "visual": "stack",
+        "labels": [
+          "Local café",
+          "Winter special",
+          "Usual designs"
+        ],
+        "values": [
+          "Empty",
+          "Empty",
+          "Plain receipt"
+        ],
+        "sources": [
+          {
+            "file": "jinja2/loaders.py",
+            "line": 412,
+            "why": "Jinja keeps the search order that the café supplied."
+          },
+          {
+            "file": "jinja2/loaders.py",
+            "line": 426,
+            "why": "A successful search returns the design immediately. There is no round of comparing dates."
+          },
+          {
+            "file": "jinja2/loaders.py",
+            "line": 399,
+            "why": "A missing design gives the next folder a turn."
+          }
+        ],
+        "pick": 3
+      },
+      {
+        "type": "compare",
+        "stage": "Compare",
+        "title": "What changed?",
+        "caption": "When the café sets up Jinja to search several folders, it chooses their order. Jinja looks for the requested name in each folder and stops as soon as it finds a design.",
+        "visual": "stack",
+        "labels": [
+          "All three have a menu",
+          "No local menu",
+          "Ask for a receipt"
+        ],
+        "values": [
+          "Hand lettering",
+          "Snowflakes",
+          "Plain receipt"
+        ],
+        "sources": [
+          {
+            "file": "jinja2/loaders.py",
+            "line": 412,
+            "why": "Jinja keeps the search order that the café supplied."
+          },
+          {
+            "file": "jinja2/loaders.py",
+            "line": 426,
+            "why": "A successful search returns the design immediately. There is no round of comparing dates."
+          },
+          {
+            "file": "jinja2/loaders.py",
+            "line": 399,
+            "why": "A missing design gives the next folder a turn."
+          }
+        ]
+      },
+      {
+        "type": "quiz",
+        "stage": "Try it",
+        "title": "Next year, winter goes first, local second and usual third. Only the local and usual folders have a gift card. Which one prints?",
+        "caption": "Choose a numbered answer to test your prediction.",
+        "quiz": {
+          "question": "Next year, winter goes first, local second and usual third. Only the local and usual folders have a gift card. Which one prints?",
+          "options": [
+            "The usual card",
+            "The local card",
+            "Neither card"
+          ],
+          "answer": 1,
+          "explain": "Winter has no card. The local folder gets the next turn and finds one, ending the search."
+        }
+      }
+    ]
+  },
+  {
+    "id": "guided-two-spaces",
+    "project": "Jinja 2.11.3",
+    "title": "Can asking for a menu save its place?",
+    "slides": [
+      {
+        "type": "cover",
+        "stage": "Imagine",
+        "title": "Can asking for a menu save its place?",
+        "caption": "Give Jinja room to remember just two prepared designs. A menu and a receipt fill both spaces. A gift card is coming. Which copy will go?",
+        "visual": "route",
+        "labels": [
+          "Request 1",
+          "Request 2",
+          "Request 3",
+          "Request 4"
+        ],
+        "values": [
+          "Menu",
+          "Receipt",
+          "Receipt",
+          "Gift card"
+        ],
+        "sources": [
+          {
+            "file": "jinja2/environment.py",
+            "line": 89,
+            "why": "The café can choose a fixed number of spaces for prepared designs. Two is our example."
+          },
+          {
+            "file": "jinja2/environment.py",
+            "line": 852,
+            "why": "Jinja checks for a prepared copy before going back to the folders."
+          },
+          {
+            "file": "jinja2/utils.py",
+            "line": 429,
+            "why": "Reading a copy moves it to the most recently used end unless it is already there."
+          },
+          {
+            "file": "jinja2/utils.py",
+            "line": 451,
+            "why": "When both spaces are taken, the copy at the opposite end leaves."
+          }
+        ]
+      },
+      {
+        "type": "predict",
+        "stage": "Predict",
+        "title": "Another receipt",
+        "caption": "The receipt gets a second turn. Which design is in danger when the gift card arrives?",
+        "visual": "route",
+        "labels": [
+          "Request 1",
+          "Request 2",
+          "Request 3",
+          "Request 4"
+        ],
+        "values": [
+          "Menu",
+          "Receipt",
+          "Receipt",
+          "Gift card"
+        ],
+        "sources": [
+          {
+            "file": "jinja2/environment.py",
+            "line": 89,
+            "why": "The café can choose a fixed number of spaces for prepared designs. Two is our example."
+          },
+          {
+            "file": "jinja2/environment.py",
+            "line": 852,
+            "why": "Jinja checks for a prepared copy before going back to the folders."
+          },
+          {
+            "file": "jinja2/utils.py",
+            "line": 429,
+            "why": "Reading a copy moves it to the most recently used end unless it is already there."
+          },
+          {
+            "file": "jinja2/utils.py",
+            "line": 451,
+            "why": "When both spaces are taken, the copy at the opposite end leaves."
+          }
+        ]
+      },
+      {
+        "type": "shelf",
+        "stage": "Request 1 of 4",
+        "title": "Another receipt",
+        "caption": "Menu takes a free space. The most recent item sits on the left.",
+        "visual": "stack",
+        "labels": [
+          "Most recent",
+          "Waiting longest"
+        ],
+        "values": [
+          "Menu",
+          "Empty"
+        ],
+        "sources": [
+          {
+            "file": "jinja2/environment.py",
+            "line": 89,
+            "why": "The café can choose a fixed number of spaces for prepared designs. Two is our example."
+          },
+          {
+            "file": "jinja2/environment.py",
+            "line": 852,
+            "why": "Jinja checks for a prepared copy before going back to the folders."
+          },
+          {
+            "file": "jinja2/utils.py",
+            "line": 429,
+            "why": "Reading a copy moves it to the most recently used end unless it is already there."
+          },
+          {
+            "file": "jinja2/utils.py",
+            "line": 451,
+            "why": "When both spaces are taken, the copy at the opposite end leaves."
+          }
+        ]
+      },
+      {
+        "type": "shelf",
+        "stage": "Request 2 of 4",
+        "title": "Another receipt",
+        "caption": "Receipt takes a free space. The most recent item sits on the left.",
+        "visual": "stack",
+        "labels": [
+          "Most recent",
+          "Waiting longest"
+        ],
+        "values": [
+          "Receipt",
+          "Menu"
+        ],
+        "sources": [
+          {
+            "file": "jinja2/environment.py",
+            "line": 89,
+            "why": "The café can choose a fixed number of spaces for prepared designs. Two is our example."
+          },
+          {
+            "file": "jinja2/environment.py",
+            "line": 852,
+            "why": "Jinja checks for a prepared copy before going back to the folders."
+          },
+          {
+            "file": "jinja2/utils.py",
+            "line": 429,
+            "why": "Reading a copy moves it to the most recently used end unless it is already there."
+          },
+          {
+            "file": "jinja2/utils.py",
+            "line": 451,
+            "why": "When both spaces are taken, the copy at the opposite end leaves."
+          }
+        ]
+      },
+      {
+        "type": "shelf",
+        "stage": "Request 3 of 4",
+        "title": "Another receipt",
+        "caption": "Receipt is already here. Using it again makes it the most recent.",
+        "visual": "stack",
+        "labels": [
+          "Most recent",
+          "Waiting longest"
+        ],
+        "values": [
+          "Receipt",
+          "Menu"
+        ],
+        "sources": [
+          {
+            "file": "jinja2/environment.py",
+            "line": 89,
+            "why": "The café can choose a fixed number of spaces for prepared designs. Two is our example."
+          },
+          {
+            "file": "jinja2/environment.py",
+            "line": 852,
+            "why": "Jinja checks for a prepared copy before going back to the folders."
+          },
+          {
+            "file": "jinja2/utils.py",
+            "line": 429,
+            "why": "Reading a copy moves it to the most recently used end unless it is already there."
+          },
+          {
+            "file": "jinja2/utils.py",
+            "line": 451,
+            "why": "When both spaces are taken, the copy at the opposite end leaves."
+          }
+        ]
+      },
+      {
+        "type": "shelf",
+        "stage": "Request 4 of 4",
+        "title": "Another receipt",
+        "caption": "The menu has waited longest. The gift card takes its place.",
+        "visual": "stack",
+        "labels": [
+          "Most recent",
+          "Waiting longest"
+        ],
+        "values": [
+          "Gift card",
+          "Receipt"
+        ],
+        "sources": [
+          {
+            "file": "jinja2/environment.py",
+            "line": 89,
+            "why": "The café can choose a fixed number of spaces for prepared designs. Two is our example."
+          },
+          {
+            "file": "jinja2/environment.py",
+            "line": 852,
+            "why": "Jinja checks for a prepared copy before going back to the folders."
+          },
+          {
+            "file": "jinja2/utils.py",
+            "line": 429,
+            "why": "Reading a copy moves it to the most recently used end unless it is already there."
+          },
+          {
+            "file": "jinja2/utils.py",
+            "line": 451,
+            "why": "When both spaces are taken, the copy at the opposite end leaves."
+          }
+        ]
+      },
+      {
+        "type": "predict",
+        "stage": "Predict",
+        "title": "One extra menu",
+        "caption": "Change the third order to a menu. Will the same design lose its place?",
+        "visual": "route",
+        "labels": [
+          "Request 1",
+          "Request 2",
+          "Request 3",
+          "Request 4"
+        ],
+        "values": [
+          "Menu",
+          "Receipt",
+          "Menu",
+          "Gift card"
+        ],
+        "sources": [
+          {
+            "file": "jinja2/environment.py",
+            "line": 89,
+            "why": "The café can choose a fixed number of spaces for prepared designs. Two is our example."
+          },
+          {
+            "file": "jinja2/environment.py",
+            "line": 852,
+            "why": "Jinja checks for a prepared copy before going back to the folders."
+          },
+          {
+            "file": "jinja2/utils.py",
+            "line": 429,
+            "why": "Reading a copy moves it to the most recently used end unless it is already there."
+          },
+          {
+            "file": "jinja2/utils.py",
+            "line": 451,
+            "why": "When both spaces are taken, the copy at the opposite end leaves."
+          }
+        ]
+      },
+      {
+        "type": "shelf",
+        "stage": "Request 1 of 4",
+        "title": "One extra menu",
+        "caption": "Menu takes a free space. The most recent item sits on the left.",
+        "visual": "stack",
+        "labels": [
+          "Most recent",
+          "Waiting longest"
+        ],
+        "values": [
+          "Menu",
+          "Empty"
+        ],
+        "sources": [
+          {
+            "file": "jinja2/environment.py",
+            "line": 89,
+            "why": "The café can choose a fixed number of spaces for prepared designs. Two is our example."
+          },
+          {
+            "file": "jinja2/environment.py",
+            "line": 852,
+            "why": "Jinja checks for a prepared copy before going back to the folders."
+          },
+          {
+            "file": "jinja2/utils.py",
+            "line": 429,
+            "why": "Reading a copy moves it to the most recently used end unless it is already there."
+          },
+          {
+            "file": "jinja2/utils.py",
+            "line": 451,
+            "why": "When both spaces are taken, the copy at the opposite end leaves."
+          }
+        ]
+      },
+      {
+        "type": "shelf",
+        "stage": "Request 2 of 4",
+        "title": "One extra menu",
+        "caption": "Receipt takes a free space. The most recent item sits on the left.",
+        "visual": "stack",
+        "labels": [
+          "Most recent",
+          "Waiting longest"
+        ],
+        "values": [
+          "Receipt",
+          "Menu"
+        ],
+        "sources": [
+          {
+            "file": "jinja2/environment.py",
+            "line": 89,
+            "why": "The café can choose a fixed number of spaces for prepared designs. Two is our example."
+          },
+          {
+            "file": "jinja2/environment.py",
+            "line": 852,
+            "why": "Jinja checks for a prepared copy before going back to the folders."
+          },
+          {
+            "file": "jinja2/utils.py",
+            "line": 429,
+            "why": "Reading a copy moves it to the most recently used end unless it is already there."
+          },
+          {
+            "file": "jinja2/utils.py",
+            "line": 451,
+            "why": "When both spaces are taken, the copy at the opposite end leaves."
+          }
+        ]
+      },
+      {
+        "type": "shelf",
+        "stage": "Request 3 of 4",
+        "title": "One extra menu",
+        "caption": "Menu is already here. Using it again makes it the most recent.",
+        "visual": "stack",
+        "labels": [
+          "Most recent",
+          "Waiting longest"
+        ],
+        "values": [
+          "Menu",
+          "Receipt"
+        ],
+        "sources": [
+          {
+            "file": "jinja2/environment.py",
+            "line": 89,
+            "why": "The café can choose a fixed number of spaces for prepared designs. Two is our example."
+          },
+          {
+            "file": "jinja2/environment.py",
+            "line": 852,
+            "why": "Jinja checks for a prepared copy before going back to the folders."
+          },
+          {
+            "file": "jinja2/utils.py",
+            "line": 429,
+            "why": "Reading a copy moves it to the most recently used end unless it is already there."
+          },
+          {
+            "file": "jinja2/utils.py",
+            "line": 451,
+            "why": "When both spaces are taken, the copy at the opposite end leaves."
+          }
+        ]
+      },
+      {
+        "type": "shelf",
+        "stage": "Request 4 of 4",
+        "title": "One extra menu",
+        "caption": "One tiny change saves the menu. Using it again makes the receipt the copy that has waited longest.",
+        "visual": "stack",
+        "labels": [
+          "Most recent",
+          "Waiting longest"
+        ],
+        "values": [
+          "Gift card",
+          "Menu"
+        ],
+        "sources": [
+          {
+            "file": "jinja2/environment.py",
+            "line": 89,
+            "why": "The café can choose a fixed number of spaces for prepared designs. Two is our example."
+          },
+          {
+            "file": "jinja2/environment.py",
+            "line": 852,
+            "why": "Jinja checks for a prepared copy before going back to the folders."
+          },
+          {
+            "file": "jinja2/utils.py",
+            "line": 429,
+            "why": "Reading a copy moves it to the most recently used end unless it is already there."
+          },
+          {
+            "file": "jinja2/utils.py",
+            "line": 451,
+            "why": "When both spaces are taken, the copy at the opposite end leaves."
+          }
+        ]
+      },
+      {
+        "type": "predict",
+        "stage": "Predict",
+        "title": "Fetch the receipt again",
+        "caption": "A customer wants another receipt. What has to make room this time?",
+        "visual": "route",
+        "labels": [
+          "Request 1",
+          "Request 2",
+          "Request 3",
+          "Request 4",
+          "Request 5"
+        ],
+        "values": [
+          "Menu",
+          "Receipt",
+          "Menu",
+          "Gift card",
+          "Receipt"
+        ],
+        "sources": [
+          {
+            "file": "jinja2/environment.py",
+            "line": 89,
+            "why": "The café can choose a fixed number of spaces for prepared designs. Two is our example."
+          },
+          {
+            "file": "jinja2/environment.py",
+            "line": 852,
+            "why": "Jinja checks for a prepared copy before going back to the folders."
+          },
+          {
+            "file": "jinja2/utils.py",
+            "line": 429,
+            "why": "Reading a copy moves it to the most recently used end unless it is already there."
+          },
+          {
+            "file": "jinja2/utils.py",
+            "line": 451,
+            "why": "When both spaces are taken, the copy at the opposite end leaves."
+          }
+        ]
+      },
+      {
+        "type": "shelf",
+        "stage": "Request 1 of 5",
+        "title": "Fetch the receipt again",
+        "caption": "Menu takes a free space. The most recent item sits on the left.",
+        "visual": "stack",
+        "labels": [
+          "Most recent",
+          "Waiting longest"
+        ],
+        "values": [
+          "Menu",
+          "Empty"
+        ],
+        "sources": [
+          {
+            "file": "jinja2/environment.py",
+            "line": 89,
+            "why": "The café can choose a fixed number of spaces for prepared designs. Two is our example."
+          },
+          {
+            "file": "jinja2/environment.py",
+            "line": 852,
+            "why": "Jinja checks for a prepared copy before going back to the folders."
+          },
+          {
+            "file": "jinja2/utils.py",
+            "line": 429,
+            "why": "Reading a copy moves it to the most recently used end unless it is already there."
+          },
+          {
+            "file": "jinja2/utils.py",
+            "line": 451,
+            "why": "When both spaces are taken, the copy at the opposite end leaves."
+          }
+        ]
+      },
+      {
+        "type": "shelf",
+        "stage": "Request 2 of 5",
+        "title": "Fetch the receipt again",
+        "caption": "Receipt takes a free space. The most recent item sits on the left.",
+        "visual": "stack",
+        "labels": [
+          "Most recent",
+          "Waiting longest"
+        ],
+        "values": [
+          "Receipt",
+          "Menu"
+        ],
+        "sources": [
+          {
+            "file": "jinja2/environment.py",
+            "line": 89,
+            "why": "The café can choose a fixed number of spaces for prepared designs. Two is our example."
+          },
+          {
+            "file": "jinja2/environment.py",
+            "line": 852,
+            "why": "Jinja checks for a prepared copy before going back to the folders."
+          },
+          {
+            "file": "jinja2/utils.py",
+            "line": 429,
+            "why": "Reading a copy moves it to the most recently used end unless it is already there."
+          },
+          {
+            "file": "jinja2/utils.py",
+            "line": 451,
+            "why": "When both spaces are taken, the copy at the opposite end leaves."
+          }
+        ]
+      },
+      {
+        "type": "shelf",
+        "stage": "Request 3 of 5",
+        "title": "Fetch the receipt again",
+        "caption": "Menu is already here. Using it again makes it the most recent.",
+        "visual": "stack",
+        "labels": [
+          "Most recent",
+          "Waiting longest"
+        ],
+        "values": [
+          "Menu",
+          "Receipt"
+        ],
+        "sources": [
+          {
+            "file": "jinja2/environment.py",
+            "line": 89,
+            "why": "The café can choose a fixed number of spaces for prepared designs. Two is our example."
+          },
+          {
+            "file": "jinja2/environment.py",
+            "line": 852,
+            "why": "Jinja checks for a prepared copy before going back to the folders."
+          },
+          {
+            "file": "jinja2/utils.py",
+            "line": 429,
+            "why": "Reading a copy moves it to the most recently used end unless it is already there."
+          },
+          {
+            "file": "jinja2/utils.py",
+            "line": 451,
+            "why": "When both spaces are taken, the copy at the opposite end leaves."
+          }
+        ]
+      },
+      {
+        "type": "shelf",
+        "stage": "Request 4 of 5",
+        "title": "Fetch the receipt again",
+        "caption": "Receipt leaves to make room for Gift card.",
+        "visual": "stack",
+        "labels": [
+          "Most recent",
+          "Waiting longest"
+        ],
+        "values": [
+          "Gift card",
+          "Menu"
+        ],
+        "sources": [
+          {
+            "file": "jinja2/environment.py",
+            "line": 89,
+            "why": "The café can choose a fixed number of spaces for prepared designs. Two is our example."
+          },
+          {
+            "file": "jinja2/environment.py",
+            "line": 852,
+            "why": "Jinja checks for a prepared copy before going back to the folders."
+          },
+          {
+            "file": "jinja2/utils.py",
+            "line": 429,
+            "why": "Reading a copy moves it to the most recently used end unless it is already there."
+          },
+          {
+            "file": "jinja2/utils.py",
+            "line": 451,
+            "why": "When both spaces are taken, the copy at the opposite end leaves."
+          }
+        ]
+      },
+      {
+        "type": "shelf",
+        "stage": "Request 5 of 5",
+        "title": "Fetch the receipt again",
+        "caption": "The receipt still exists in its folder. Preparing it again now costs the menu its space.",
+        "visual": "stack",
+        "labels": [
+          "Most recent",
+          "Waiting longest"
+        ],
+        "values": [
+          "Receipt",
+          "Gift card"
+        ],
+        "sources": [
+          {
+            "file": "jinja2/environment.py",
+            "line": 89,
+            "why": "The café can choose a fixed number of spaces for prepared designs. Two is our example."
+          },
+          {
+            "file": "jinja2/environment.py",
+            "line": 852,
+            "why": "Jinja checks for a prepared copy before going back to the folders."
+          },
+          {
+            "file": "jinja2/utils.py",
+            "line": 429,
+            "why": "Reading a copy moves it to the most recently used end unless it is already there."
+          },
+          {
+            "file": "jinja2/utils.py",
+            "line": 451,
+            "why": "When both spaces are taken, the copy at the opposite end leaves."
+          }
+        ]
+      },
+      {
+        "type": "compare",
+        "stage": "Compare",
+        "title": "What changed?",
+        "caption": "Each order asks Jinja for a design by name. Asking again moves that copy to the front. When both spaces are full, the copy nobody has asked for in the longest time goes.",
+        "visual": "stack",
+        "labels": [
+          "Another receipt",
+          "One extra menu",
+          "Fetch the receipt again"
+        ],
+        "values": [
+          "Gift card + Receipt",
+          "Gift card + Menu",
+          "Receipt + Gift card"
+        ],
+        "sources": [
+          {
+            "file": "jinja2/environment.py",
+            "line": 89,
+            "why": "The café can choose a fixed number of spaces for prepared designs. Two is our example."
+          },
+          {
+            "file": "jinja2/environment.py",
+            "line": 852,
+            "why": "Jinja checks for a prepared copy before going back to the folders."
+          },
+          {
+            "file": "jinja2/utils.py",
+            "line": 429,
+            "why": "Reading a copy moves it to the most recently used end unless it is already there."
+          },
+          {
+            "file": "jinja2/utils.py",
+            "line": 451,
+            "why": "When both spaces are taken, the copy at the opposite end leaves."
+          }
+        ]
+      },
+      {
+        "type": "quiz",
+        "stage": "Try it",
+        "title": "Two spaces again. You ask for a menu three times, then a receipt, then a gift card. Which design must be fetched again if you ask for it next?",
+        "caption": "Choose a numbered answer to test your prediction.",
+        "quiz": {
+          "question": "Two spaces again. You ask for a menu three times, then a receipt, then a gift card. Which design must be fetched again if you ask for it next?",
+          "options": [
+            "Menu",
+            "Receipt",
+            "Gift card"
+          ],
+          "answer": 0,
+          "explain": "The menu was popular, but both other designs were used more recently. The gift card pushed it out."
+        }
+      }
+    ]
+  },
+  {
+    "id": "guided-gift-note",
+    "project": "Requests 2.32.3",
+    "title": "Does a blank note travel with the flowers?",
+    "slides": [
+      {
+        "type": "cover",
+        "stage": "Imagine",
+        "title": "Does a blank note travel with the flowers?",
+        "caption": "You order roses. If the app sends a blank line after you erase your greeting, will the florist see the same form as when you skip the note entirely?",
+        "visual": "route",
+        "labels": [
+          "Flower order",
+          "Note in the app",
+          "Fields sent"
+        ],
+        "values": [
+          "Roses",
+          "Missing",
+          "?"
+        ],
+        "sources": [
+          {
+            "file": "requests/models.py",
+            "line": 558,
+            "why": "An ordinary form goes through this packing step before it leaves."
+          },
+          {
+            "file": "requests/models.py",
+            "line": 124,
+            "why": "The packer looks at each answer under a name, so a second note gets its own entry."
+          },
+          {
+            "file": "requests/models.py",
+            "line": 128,
+            "why": "Look just above where the name is packed. Only the special missing marker is skipped. A line with zero letters still counts."
+          }
+        ],
+        "pick": 0
+      },
+      {
+        "type": "predict",
+        "stage": "Predict",
+        "title": "Skip the question",
+        "caption": "The app marks the greeting as missing. Will a space for a note even make the trip?",
+        "visual": "route",
+        "labels": [
+          "Flower order",
+          "Note in the app",
+          "Fields sent"
+        ],
+        "values": [
+          "Roses",
+          "Missing",
+          "?"
+        ],
+        "sources": [
+          {
+            "file": "requests/models.py",
+            "line": 558,
+            "why": "An ordinary form goes through this packing step before it leaves."
+          },
+          {
+            "file": "requests/models.py",
+            "line": 124,
+            "why": "The packer looks at each answer under a name, so a second note gets its own entry."
+          },
+          {
+            "file": "requests/models.py",
+            "line": 128,
+            "why": "Look just above where the name is packed. Only the special missing marker is skipped. A line with zero letters still counts."
+          }
+        ],
+        "pick": 0
+      },
+      {
+        "type": "result",
+        "stage": "Reveal",
+        "title": "Skip the question",
+        "caption": "The florist gets no note field at all.",
+        "visual": "route",
+        "labels": [
+          "Flower order",
+          "Note in the app",
+          "Fields sent"
+        ],
+        "values": [
+          "Roses",
+          "Missing",
+          "Flowers only"
+        ],
+        "sources": [
+          {
+            "file": "requests/models.py",
+            "line": 558,
+            "why": "An ordinary form goes through this packing step before it leaves."
+          },
+          {
+            "file": "requests/models.py",
+            "line": 124,
+            "why": "The packer looks at each answer under a name, so a second note gets its own entry."
+          },
+          {
+            "file": "requests/models.py",
+            "line": 128,
+            "why": "Look just above where the name is packed. Only the special missing marker is skipped. A line with zero letters still counts."
+          }
+        ],
+        "pick": 3
+      },
+      {
+        "type": "predict",
+        "stage": "Predict",
+        "title": "Erase the greeting",
+        "caption": "Now the greeting has zero letters. Does the note itself disappear?",
+        "visual": "route",
+        "labels": [
+          "Flower order",
+          "Note in the app",
+          "Fields sent"
+        ],
+        "values": [
+          "Roses",
+          "Blank line",
+          "?"
+        ],
+        "sources": [
+          {
+            "file": "requests/models.py",
+            "line": 558,
+            "why": "An ordinary form goes through this packing step before it leaves."
+          },
+          {
+            "file": "requests/models.py",
+            "line": 124,
+            "why": "The packer looks at each answer under a name, so a second note gets its own entry."
+          },
+          {
+            "file": "requests/models.py",
+            "line": 128,
+            "why": "Look just above where the name is packed. Only the special missing marker is skipped. A line with zero letters still counts."
+          }
+        ],
+        "pick": 0
+      },
+      {
+        "type": "result",
+        "stage": "Reveal",
+        "title": "Erase the greeting",
+        "caption": "The form carries a note field with no words. How the shop displays that is up to the shop.",
+        "visual": "route",
+        "labels": [
+          "Flower order",
+          "Note in the app",
+          "Fields sent"
+        ],
+        "values": [
+          "Roses",
+          "Blank line",
+          "Flowers and one note"
+        ],
+        "sources": [
+          {
+            "file": "requests/models.py",
+            "line": 558,
+            "why": "An ordinary form goes through this packing step before it leaves."
+          },
+          {
+            "file": "requests/models.py",
+            "line": 124,
+            "why": "The packer looks at each answer under a name, so a second note gets its own entry."
+          },
+          {
+            "file": "requests/models.py",
+            "line": 128,
+            "why": "Look just above where the name is packed. Only the special missing marker is skipped. A line with zero letters still counts."
+          }
+        ],
+        "pick": 3
+      },
+      {
+        "type": "predict",
+        "stage": "Predict",
+        "title": "Two cards",
+        "caption": "Two friends each write a card. Will the second message replace the first?",
+        "visual": "route",
+        "labels": [
+          "Flower order",
+          "Note in the app",
+          "Fields sent"
+        ],
+        "values": [
+          "Roses",
+          "Hi Jo, Hi Sam",
+          "?"
+        ],
+        "sources": [
+          {
+            "file": "requests/models.py",
+            "line": 558,
+            "why": "An ordinary form goes through this packing step before it leaves."
+          },
+          {
+            "file": "requests/models.py",
+            "line": 124,
+            "why": "The packer looks at each answer under a name, so a second note gets its own entry."
+          },
+          {
+            "file": "requests/models.py",
+            "line": 128,
+            "why": "Look just above where the name is packed. Only the special missing marker is skipped. A line with zero letters still counts."
+          }
+        ],
+        "pick": 0
+      },
+      {
+        "type": "result",
+        "stage": "Reveal",
+        "title": "Two cards",
+        "caption": "The app supplies two separate greetings as a list. Both travel under the same name, in order.",
+        "visual": "route",
+        "labels": [
+          "Flower order",
+          "Note in the app",
+          "Fields sent"
+        ],
+        "values": [
+          "Roses",
+          "Hi Jo, Hi Sam",
+          "Flowers and two notes"
+        ],
+        "sources": [
+          {
+            "file": "requests/models.py",
+            "line": 558,
+            "why": "An ordinary form goes through this packing step before it leaves."
+          },
+          {
+            "file": "requests/models.py",
+            "line": 124,
+            "why": "The packer looks at each answer under a name, so a second note gets its own entry."
+          },
+          {
+            "file": "requests/models.py",
+            "line": 128,
+            "why": "Look just above where the name is packed. Only the special missing marker is skipped. A line with zero letters still counts."
+          }
+        ],
+        "pick": 3
+      },
+      {
+        "type": "compare",
+        "stage": "Compare",
+        "title": "What changed?",
+        "caption": "Requests packs a form into a list of named answers. It skips a missing answer, keeps a blank line and repeats the name for each answer in a list.",
+        "visual": "stack",
+        "labels": [
+          "Skip the question",
+          "Erase the greeting",
+          "Two cards"
+        ],
+        "values": [
+          "Flowers only",
+          "Flowers and one note",
+          "Flowers and two notes"
+        ],
+        "sources": [
+          {
+            "file": "requests/models.py",
+            "line": 558,
+            "why": "An ordinary form goes through this packing step before it leaves."
+          },
+          {
+            "file": "requests/models.py",
+            "line": 124,
+            "why": "The packer looks at each answer under a name, so a second note gets its own entry."
+          },
+          {
+            "file": "requests/models.py",
+            "line": 128,
+            "why": "Look just above where the name is packed. Only the special missing marker is skipped. A line with zero letters still counts."
+          }
+        ]
+      },
+      {
+        "type": "quiz",
+        "stage": "Try it",
+        "title": "A survey app supplies three answers for one question. The first is missing, the second is blank and the third says yes. How many entries travel?",
+        "caption": "Choose a numbered answer to test your prediction.",
+        "quiz": {
+          "question": "A survey app supplies three answers for one question. The first is missing, the second is blank and the third says yes. How many entries travel?",
+          "options": [
+            "One",
+            "Two",
+            "Three"
+          ],
+          "answer": 1,
+          "explain": "The blank and the yes each get an entry. The missing answer drops out."
+        }
+      }
+    ]
+  },
+  {
+    "id": "guided-second-stop",
+    "project": "Requests 2.32.3",
+    "title": "Will your gift note travel to the next address?",
+    "slides": [
+      {
+        "type": "cover",
+        "stage": "Imagine",
+        "title": "Will your gift note travel to the next address?",
+        "caption": "You send roses with a private note. The shop points your app to a second web address. Does that address get the note too?",
+        "visual": "route",
+        "labels": [
+          "First trip",
+          "Shop replies",
+          "Next trip"
+        ],
+        "values": [
+          "Roses and note",
+          "303 to next shop",
+          "?"
+        ],
+        "sources": [
+          {
+            "file": "requests/status_codes.py",
+            "line": 44,
+            "why": "This is the shop’s signal to look elsewhere for the result."
+          },
+          {
+            "file": "requests/sessions.py",
+            "line": 340,
+            "why": "For a submitted order, this turns the next trip into a request to read a page."
+          },
+          {
+            "file": "requests/sessions.py",
+            "line": 225,
+            "why": "These two directions, numbered 307 and 308, are the exceptions that keep the filled form."
+          },
+          {
+            "file": "requests/sessions.py",
+            "line": 232,
+            "why": "On the other paths, Requests removes the contents before going to the next address."
+          }
+        ],
+        "pick": 0
+      },
+      {
+        "type": "predict",
+        "stage": "Predict",
+        "title": "Read the receipt",
+        "caption": "The florist replies with 303. Does the next shop need the filled form to show you a page?",
+        "visual": "route",
+        "labels": [
+          "First trip",
+          "Shop replies",
+          "Next trip"
+        ],
+        "values": [
+          "Roses and note",
+          "303 to next shop",
+          "?"
+        ],
+        "sources": [
+          {
+            "file": "requests/status_codes.py",
+            "line": 44,
+            "why": "This is the shop’s signal to look elsewhere for the result."
+          },
+          {
+            "file": "requests/sessions.py",
+            "line": 340,
+            "why": "For a submitted order, this turns the next trip into a request to read a page."
+          },
+          {
+            "file": "requests/sessions.py",
+            "line": 225,
+            "why": "These two directions, numbered 307 and 308, are the exceptions that keep the filled form."
+          },
+          {
+            "file": "requests/sessions.py",
+            "line": 232,
+            "why": "On the other paths, Requests removes the contents before going to the next address."
+          }
+        ],
+        "pick": 0
+      },
+      {
+        "type": "result",
+        "stage": "Reveal",
+        "title": "Read the receipt",
+        "caption": "The next shop gets a visit with no order form attached.",
+        "visual": "route",
+        "labels": [
+          "First trip",
+          "Shop replies",
+          "Next trip"
+        ],
+        "values": [
+          "Roses and note",
+          "303 to next shop",
+          "Fetch page"
+        ],
+        "sources": [
+          {
+            "file": "requests/status_codes.py",
+            "line": 44,
+            "why": "This is the shop’s signal to look elsewhere for the result."
+          },
+          {
+            "file": "requests/sessions.py",
+            "line": 340,
+            "why": "For a submitted order, this turns the next trip into a request to read a page."
+          },
+          {
+            "file": "requests/sessions.py",
+            "line": 225,
+            "why": "These two directions, numbered 307 and 308, are the exceptions that keep the filled form."
+          },
+          {
+            "file": "requests/sessions.py",
+            "line": 232,
+            "why": "On the other paths, Requests removes the contents before going to the next address."
+          }
+        ],
+        "pick": 3
+      },
+      {
+        "type": "predict",
+        "stage": "Predict",
+        "title": "Temporary counter",
+        "caption": "Same form, same destination. This time the number is 307. Does the new shop get your private note?",
+        "visual": "route",
+        "labels": [
+          "First trip",
+          "Shop replies",
+          "Next trip"
+        ],
+        "values": [
+          "Roses and note",
+          "307 to next shop",
+          "?"
+        ],
+        "sources": [
+          {
+            "file": "requests/status_codes.py",
+            "line": 44,
+            "why": "This is the shop’s signal to look elsewhere for the result."
+          },
+          {
+            "file": "requests/sessions.py",
+            "line": 340,
+            "why": "For a submitted order, this turns the next trip into a request to read a page."
+          },
+          {
+            "file": "requests/sessions.py",
+            "line": 225,
+            "why": "These two directions, numbered 307 and 308, are the exceptions that keep the filled form."
+          },
+          {
+            "file": "requests/sessions.py",
+            "line": 232,
+            "why": "On the other paths, Requests removes the contents before going to the next address."
+          }
+        ],
+        "pick": 0
+      },
+      {
+        "type": "result",
+        "stage": "Reveal",
+        "title": "Temporary counter",
+        "caption": "The next shop gets the entire form, including your greeting.",
+        "visual": "route",
+        "labels": [
+          "First trip",
+          "Shop replies",
+          "Next trip"
+        ],
+        "values": [
+          "Roses and note",
+          "307 to next shop",
+          "Send roses and note"
+        ],
+        "sources": [
+          {
+            "file": "requests/status_codes.py",
+            "line": 44,
+            "why": "This is the shop’s signal to look elsewhere for the result."
+          },
+          {
+            "file": "requests/sessions.py",
+            "line": 340,
+            "why": "For a submitted order, this turns the next trip into a request to read a page."
+          },
+          {
+            "file": "requests/sessions.py",
+            "line": 225,
+            "why": "These two directions, numbered 307 and 308, are the exceptions that keep the filled form."
+          },
+          {
+            "file": "requests/sessions.py",
+            "line": 232,
+            "why": "On the other paths, Requests removes the contents before going to the next address."
+          }
+        ],
+        "pick": 3
+      },
+      {
+        "type": "predict",
+        "stage": "Predict",
+        "title": "New permanent shop",
+        "caption": "The move is now permanent. With a 308, does the note still go along?",
+        "visual": "route",
+        "labels": [
+          "First trip",
+          "Shop replies",
+          "Next trip"
+        ],
+        "values": [
+          "Roses and note",
+          "308 to next shop",
+          "?"
+        ],
+        "sources": [
+          {
+            "file": "requests/status_codes.py",
+            "line": 44,
+            "why": "This is the shop’s signal to look elsewhere for the result."
+          },
+          {
+            "file": "requests/sessions.py",
+            "line": 340,
+            "why": "For a submitted order, this turns the next trip into a request to read a page."
+          },
+          {
+            "file": "requests/sessions.py",
+            "line": 225,
+            "why": "These two directions, numbered 307 and 308, are the exceptions that keep the filled form."
+          },
+          {
+            "file": "requests/sessions.py",
+            "line": 232,
+            "why": "On the other paths, Requests removes the contents before going to the next address."
+          }
+        ],
+        "pick": 0
+      },
+      {
+        "type": "result",
+        "stage": "Reveal",
+        "title": "New permanent shop",
+        "caption": "The move is permanent. The form travels just as it did on the temporary move.",
+        "visual": "route",
+        "labels": [
+          "First trip",
+          "Shop replies",
+          "Next trip"
+        ],
+        "values": [
+          "Roses and note",
+          "308 to next shop",
+          "Send roses and note"
+        ],
+        "sources": [
+          {
+            "file": "requests/status_codes.py",
+            "line": 44,
+            "why": "This is the shop’s signal to look elsewhere for the result."
+          },
+          {
+            "file": "requests/sessions.py",
+            "line": 340,
+            "why": "For a submitted order, this turns the next trip into a request to read a page."
+          },
+          {
+            "file": "requests/sessions.py",
+            "line": 225,
+            "why": "These two directions, numbered 307 and 308, are the exceptions that keep the filled form."
+          },
+          {
+            "file": "requests/sessions.py",
+            "line": 232,
+            "why": "On the other paths, Requests removes the contents before going to the next address."
+          }
+        ],
+        "pick": 3
+      },
+      {
+        "type": "compare",
+        "stage": "Compare",
+        "title": "What changed?",
+        "caption": "The shop sends a number with the new address. For a submitted form, 303 tells Requests to fetch a page with the form left behind. Both 307 and 308 send the form along.",
+        "visual": "stack",
+        "labels": [
+          "Read the receipt",
+          "Temporary counter",
+          "New permanent shop"
+        ],
+        "values": [
+          "Fetch page",
+          "Send roses and note",
+          "Send roses and note"
+        ],
+        "sources": [
+          {
+            "file": "requests/status_codes.py",
+            "line": 44,
+            "why": "This is the shop’s signal to look elsewhere for the result."
+          },
+          {
+            "file": "requests/sessions.py",
+            "line": 340,
+            "why": "For a submitted order, this turns the next trip into a request to read a page."
+          },
+          {
+            "file": "requests/sessions.py",
+            "line": 225,
+            "why": "These two directions, numbered 307 and 308, are the exceptions that keep the filled form."
+          },
+          {
+            "file": "requests/sessions.py",
+            "line": 232,
+            "why": "On the other paths, Requests removes the contents before going to the next address."
+          }
+        ]
+      },
+      {
+        "type": "quiz",
+        "stage": "Try it",
+        "title": "A contest sends your entry to a new address with 307. That address sends you to a thank-you page with 303. Which stops get your answers?",
+        "caption": "Choose a numbered answer to test your prediction.",
+        "quiz": {
+          "question": "A contest sends your entry to a new address with 307. That address sends you to a thank-you page with 303. Which stops get your answers?",
+          "options": [
+            "Only the first",
+            "All three",
+            "The first two"
+          ],
+          "answer": 2,
+          "explain": "The first move carries the entry along. The second move drops it before fetching the thank-you page."
+        }
+      }
+    ]
+  },
+  {
+    "id": "guided-box-office",
+    "project": "Flask 1.1.2",
+    "title": "Why say “Doors closed” when the show is sold out?",
+    "slides": [
+      {
+        "type": "cover",
+        "stage": "Imagine",
+        "title": "Why say “Doors closed” when the show is sold out?",
+        "caption": "You tap Buy just before the theater opens. The last seat sold yesterday. Which message should the ticket site show?",
+        "visual": "stack",
+        "labels": [
+          "Hours check",
+          "Seat check",
+          "Ticket desk"
+        ],
+        "values": [
+          "Doors closed",
+          "Sold out",
+          "Ticket issued"
+        ],
+        "sources": [
+          {
+            "file": "flask/app.py",
+            "line": 1545,
+            "why": "Each new check for the whole site goes to the end of its list."
+          },
+          {
+            "file": "flask/app.py",
+            "line": 2242,
+            "why": "The first check that gives an answer ends this part of the visit."
+          },
+          {
+            "file": "flask/app.py",
+            "line": 1950,
+            "why": "The page that would sell the ticket only gets a turn when the checks leave the question open."
+          }
+        ],
+        "pick": 0
+      },
+      {
+        "type": "predict",
+        "stage": "Predict",
+        "title": "Too early and sold out",
+        "caption": "Two checks could stop the sale. Will you hear both reasons?",
+        "visual": "stack",
+        "labels": [
+          "Hours check",
+          "Seat check",
+          "Ticket desk"
+        ],
+        "values": [
+          "Doors closed",
+          "Sold out",
+          "Ticket issued"
+        ],
+        "sources": [
+          {
+            "file": "flask/app.py",
+            "line": 1545,
+            "why": "Each new check for the whole site goes to the end of its list."
+          },
+          {
+            "file": "flask/app.py",
+            "line": 2242,
+            "why": "The first check that gives an answer ends this part of the visit."
+          },
+          {
+            "file": "flask/app.py",
+            "line": 1950,
+            "why": "The page that would sell the ticket only gets a turn when the checks leave the question open."
+          }
+        ],
+        "pick": 0
+      },
+      {
+        "type": "result",
+        "stage": "Reveal",
+        "title": "Too early and sold out",
+        "caption": "Hours come first at this theater. The site replies immediately, so it never asks about seats.",
+        "visual": "stack",
+        "labels": [
+          "Hours check",
+          "Seat check",
+          "Ticket desk"
+        ],
+        "values": [
+          "Doors closed",
+          "Sold out",
+          "Ticket issued"
+        ],
+        "sources": [
+          {
+            "file": "flask/app.py",
+            "line": 1545,
+            "why": "Each new check for the whole site goes to the end of its list."
+          },
+          {
+            "file": "flask/app.py",
+            "line": 2242,
+            "why": "The first check that gives an answer ends this part of the visit."
+          },
+          {
+            "file": "flask/app.py",
+            "line": 1950,
+            "why": "The page that would sell the ticket only gets a turn when the checks leave the question open."
+          }
+        ],
+        "pick": 1
+      },
+      {
+        "type": "predict",
+        "stage": "Predict",
+        "title": "Opening time",
+        "caption": "The doors just opened. Which desk gets to answer now?",
+        "visual": "stack",
+        "labels": [
+          "Hours check",
+          "Seat check",
+          "Ticket desk"
+        ],
+        "values": [
+          "Empty",
+          "Sold out",
+          "Ticket issued"
+        ],
+        "sources": [
+          {
+            "file": "flask/app.py",
+            "line": 1545,
+            "why": "Each new check for the whole site goes to the end of its list."
+          },
+          {
+            "file": "flask/app.py",
+            "line": 2242,
+            "why": "The first check that gives an answer ends this part of the visit."
+          },
+          {
+            "file": "flask/app.py",
+            "line": 1950,
+            "why": "The page that would sell the ticket only gets a turn when the checks leave the question open."
+          }
+        ],
+        "pick": 0
+      },
+      {
+        "type": "result",
+        "stage": "Reveal",
+        "title": "Opening time",
+        "caption": "The hours check lets you through. The seat check answers before the desk can sell you a ticket.",
+        "visual": "stack",
+        "labels": [
+          "Hours check",
+          "Seat check",
+          "Ticket desk"
+        ],
+        "values": [
+          "Empty",
+          "Sold out",
+          "Ticket issued"
+        ],
+        "sources": [
+          {
+            "file": "flask/app.py",
+            "line": 1545,
+            "why": "Each new check for the whole site goes to the end of its list."
+          },
+          {
+            "file": "flask/app.py",
+            "line": 2242,
+            "why": "The first check that gives an answer ends this part of the visit."
+          },
+          {
+            "file": "flask/app.py",
+            "line": 1950,
+            "why": "The page that would sell the ticket only gets a turn when the checks leave the question open."
+          }
+        ],
+        "pick": 2
+      },
+      {
+        "type": "predict",
+        "stage": "Predict",
+        "title": "Someone returns a seat",
+        "caption": "A ticket comes back. What has to happen before it can be sold again?",
+        "visual": "stack",
+        "labels": [
+          "Hours check",
+          "Seat check",
+          "Ticket desk"
+        ],
+        "values": [
+          "Empty",
+          "Empty",
+          "Ticket issued"
+        ],
+        "sources": [
+          {
+            "file": "flask/app.py",
+            "line": 1545,
+            "why": "Each new check for the whole site goes to the end of its list."
+          },
+          {
+            "file": "flask/app.py",
+            "line": 2242,
+            "why": "The first check that gives an answer ends this part of the visit."
+          },
+          {
+            "file": "flask/app.py",
+            "line": 1950,
+            "why": "The page that would sell the ticket only gets a turn when the checks leave the question open."
+          }
+        ],
+        "pick": 0
+      },
+      {
+        "type": "result",
+        "stage": "Reveal",
+        "title": "Someone returns a seat",
+        "caption": "Both checks let you through. Now the desk can issue the ticket.",
+        "visual": "stack",
+        "labels": [
+          "Hours check",
+          "Seat check",
+          "Ticket desk"
+        ],
+        "values": [
+          "Empty",
+          "Empty",
+          "Ticket issued"
+        ],
+        "sources": [
+          {
+            "file": "flask/app.py",
+            "line": 1545,
+            "why": "Each new check for the whole site goes to the end of its list."
+          },
+          {
+            "file": "flask/app.py",
+            "line": 2242,
+            "why": "The first check that gives an answer ends this part of the visit."
+          },
+          {
+            "file": "flask/app.py",
+            "line": 1950,
+            "why": "The page that would sell the ticket only gets a turn when the checks leave the question open."
+          }
+        ],
+        "pick": 3
+      },
+      {
+        "type": "compare",
+        "stage": "Compare",
+        "title": "What changed?",
+        "caption": "A Flask site can run checks before the ticket desk gets a turn. The first check to give an answer ends the search. Only if every check passes does the desk handle the sale.",
+        "visual": "stack",
+        "labels": [
+          "Too early and sold out",
+          "Opening time",
+          "Someone returns a seat"
+        ],
+        "values": [
+          "Doors closed",
+          "Sold out",
+          "Ticket issued"
+        ],
+        "sources": [
+          {
+            "file": "flask/app.py",
+            "line": 1545,
+            "why": "Each new check for the whole site goes to the end of its list."
+          },
+          {
+            "file": "flask/app.py",
+            "line": 2242,
+            "why": "The first check that gives an answer ends this part of the visit."
+          },
+          {
+            "file": "flask/app.py",
+            "line": 1950,
+            "why": "The page that would sell the ticket only gets a turn when the checks leave the question open."
+          }
+        ]
+      },
+      {
+        "type": "quiz",
+        "stage": "Try it",
+        "title": "A library checks for overdue books before checking whether a book is available. You have a late book and the last copy is gone. Which reply comes back?",
+        "caption": "Choose a numbered answer to test your prediction.",
+        "quiz": {
+          "question": "A library checks for overdue books before checking whether a book is available. You have a late book and the last copy is gone. Which reply comes back?",
+          "options": [
+            "Return your late book",
+            "No copies left",
+            "Both messages"
+          ],
+          "answer": 0,
+          "explain": "The late-book check has an answer. The availability check never runs."
+        }
+      }
+    ]
+  },
+  {
+    "id": "guided-return-trip",
+    "project": "Flask 1.1.2",
+    "title": "Who put the theater’s name on a sold-out notice?",
+    "slides": [
+      {
+        "type": "cover",
+        "stage": "Imagine",
+        "title": "Who put the theater’s name on a sold-out notice?",
+        "caption": "The desk never saw your order. Yet the sold-out notice has the theater’s name, and every letter is a capital. Who finished the message?",
+        "visual": "route",
+        "labels": [
+          "Reply",
+          "Last step added",
+          "First step added"
+        ],
+        "values": [
+          "Sold out",
+          "Rex says Sold out",
+          "?"
+        ],
+        "sources": [
+          {
+            "file": "flask/app.py",
+            "line": 1953,
+            "why": "Both the early answer and the desk’s answer join the same return trip."
+          },
+          {
+            "file": "flask/app.py",
+            "line": 1572,
+            "why": "The site keeps its finishing steps in the order they were added."
+          },
+          {
+            "file": "flask/app.py",
+            "line": 2265,
+            "why": "For the whole site, Flask works backward through that list."
+          },
+          {
+            "file": "flask/app.py",
+            "line": 2267,
+            "why": "The revised message becomes the starting point for the next step."
+          }
+        ],
+        "pick": 0
+      },
+      {
+        "type": "predict",
+        "stage": "Predict",
+        "title": "Add capitals first",
+        "caption": "What happens to the theater’s name if it goes onto the notice before the letters get bigger?",
+        "visual": "route",
+        "labels": [
+          "Reply",
+          "Last step added",
+          "First step added"
+        ],
+        "values": [
+          "Sold out",
+          "Rex says Sold out",
+          "?"
+        ],
+        "sources": [
+          {
+            "file": "flask/app.py",
+            "line": 1953,
+            "why": "Both the early answer and the desk’s answer join the same return trip."
+          },
+          {
+            "file": "flask/app.py",
+            "line": 1572,
+            "why": "The site keeps its finishing steps in the order they were added."
+          },
+          {
+            "file": "flask/app.py",
+            "line": 2265,
+            "why": "For the whole site, Flask works backward through that list."
+          },
+          {
+            "file": "flask/app.py",
+            "line": 2267,
+            "why": "The revised message becomes the starting point for the next step."
+          }
+        ],
+        "pick": 0
+      },
+      {
+        "type": "result",
+        "stage": "Reveal",
+        "title": "Add capitals first",
+        "caption": "The name step joined last, so it runs first. The capitals step gets the entire message.",
+        "visual": "route",
+        "labels": [
+          "Reply",
+          "Last step added",
+          "First step added"
+        ],
+        "values": [
+          "Sold out",
+          "Rex says Sold out",
+          "REX SAYS SOLD OUT"
+        ],
+        "sources": [
+          {
+            "file": "flask/app.py",
+            "line": 1953,
+            "why": "Both the early answer and the desk’s answer join the same return trip."
+          },
+          {
+            "file": "flask/app.py",
+            "line": 1572,
+            "why": "The site keeps its finishing steps in the order they were added."
+          },
+          {
+            "file": "flask/app.py",
+            "line": 2265,
+            "why": "For the whole site, Flask works backward through that list."
+          },
+          {
+            "file": "flask/app.py",
+            "line": 2267,
+            "why": "The revised message becomes the starting point for the next step."
+          }
+        ],
+        "pick": 3
+      },
+      {
+        "type": "predict",
+        "stage": "Predict",
+        "title": "Add the name first",
+        "caption": "Swap the two finishing steps. Which words stay in small letters?",
+        "visual": "route",
+        "labels": [
+          "Reply",
+          "Last step added",
+          "First step added"
+        ],
+        "values": [
+          "Sold out",
+          "SOLD OUT",
+          "?"
+        ],
+        "sources": [
+          {
+            "file": "flask/app.py",
+            "line": 1953,
+            "why": "Both the early answer and the desk’s answer join the same return trip."
+          },
+          {
+            "file": "flask/app.py",
+            "line": 1572,
+            "why": "The site keeps its finishing steps in the order they were added."
+          },
+          {
+            "file": "flask/app.py",
+            "line": 2265,
+            "why": "For the whole site, Flask works backward through that list."
+          },
+          {
+            "file": "flask/app.py",
+            "line": 2267,
+            "why": "The revised message becomes the starting point for the next step."
+          }
+        ],
+        "pick": 0
+      },
+      {
+        "type": "result",
+        "stage": "Reveal",
+        "title": "Add the name first",
+        "caption": "Capitals run before the theater adds its name. Rex keeps its small letters.",
+        "visual": "route",
+        "labels": [
+          "Reply",
+          "Last step added",
+          "First step added"
+        ],
+        "values": [
+          "Sold out",
+          "SOLD OUT",
+          "Rex says SOLD OUT"
+        ],
+        "sources": [
+          {
+            "file": "flask/app.py",
+            "line": 1953,
+            "why": "Both the early answer and the desk’s answer join the same return trip."
+          },
+          {
+            "file": "flask/app.py",
+            "line": 1572,
+            "why": "The site keeps its finishing steps in the order they were added."
+          },
+          {
+            "file": "flask/app.py",
+            "line": 2265,
+            "why": "For the whole site, Flask works backward through that list."
+          },
+          {
+            "file": "flask/app.py",
+            "line": 2267,
+            "why": "The revised message becomes the starting point for the next step."
+          }
+        ],
+        "pick": 3
+      },
+      {
+        "type": "predict",
+        "stage": "Predict",
+        "title": "Same order on a sale",
+        "caption": "Now the sale goes through. Does a ticket take the same trip back as a rejection?",
+        "visual": "route",
+        "labels": [
+          "Reply",
+          "Last step added",
+          "First step added"
+        ],
+        "values": [
+          "Admit one",
+          "ADMIT ONE",
+          "?"
+        ],
+        "sources": [
+          {
+            "file": "flask/app.py",
+            "line": 1953,
+            "why": "Both the early answer and the desk’s answer join the same return trip."
+          },
+          {
+            "file": "flask/app.py",
+            "line": 1572,
+            "why": "The site keeps its finishing steps in the order they were added."
+          },
+          {
+            "file": "flask/app.py",
+            "line": 2265,
+            "why": "For the whole site, Flask works backward through that list."
+          },
+          {
+            "file": "flask/app.py",
+            "line": 2267,
+            "why": "The revised message becomes the starting point for the next step."
+          }
+        ],
+        "pick": 0
+      },
+      {
+        "type": "result",
+        "stage": "Reveal",
+        "title": "Same order on a sale",
+        "caption": "A ticket written by the desk takes the very same trip as an early notice.",
+        "visual": "route",
+        "labels": [
+          "Reply",
+          "Last step added",
+          "First step added"
+        ],
+        "values": [
+          "Admit one",
+          "ADMIT ONE",
+          "Rex says ADMIT ONE"
+        ],
+        "sources": [
+          {
+            "file": "flask/app.py",
+            "line": 1953,
+            "why": "Both the early answer and the desk’s answer join the same return trip."
+          },
+          {
+            "file": "flask/app.py",
+            "line": 1572,
+            "why": "The site keeps its finishing steps in the order they were added."
+          },
+          {
+            "file": "flask/app.py",
+            "line": 2265,
+            "why": "For the whole site, Flask works backward through that list."
+          },
+          {
+            "file": "flask/app.py",
+            "line": 2267,
+            "why": "The revised message becomes the starting point for the next step."
+          }
+        ],
+        "pick": 3
+      },
+      {
+        "type": "compare",
+        "stage": "Compare",
+        "title": "What changed?",
+        "caption": "Even an early reply goes through the site’s finishing steps. Flask runs the last one added first. Each step gets the previous step’s result.",
+        "visual": "stack",
+        "labels": [
+          "Add capitals first",
+          "Add the name first",
+          "Same order on a sale"
+        ],
+        "values": [
+          "REX SAYS SOLD OUT",
+          "Rex says SOLD OUT",
+          "Rex says ADMIT ONE"
+        ],
+        "sources": [
+          {
+            "file": "flask/app.py",
+            "line": 1953,
+            "why": "Both the early answer and the desk’s answer join the same return trip."
+          },
+          {
+            "file": "flask/app.py",
+            "line": 1572,
+            "why": "The site keeps its finishing steps in the order they were added."
+          },
+          {
+            "file": "flask/app.py",
+            "line": 2265,
+            "why": "For the whole site, Flask works backward through that list."
+          },
+          {
+            "file": "flask/app.py",
+            "line": 2267,
+            "why": "The revised message becomes the starting point for the next step."
+          }
+        ]
+      },
+      {
+        "type": "quiz",
+        "stage": "Try it",
+        "title": "A café adds its capitals step first and a step that appends “Thanks” second. The door check replies “Closed”. What reaches your screen?",
+        "caption": "Choose a numbered answer to test your prediction.",
+        "quiz": {
+          "question": "A café adds its capitals step first and a step that appends “Thanks” second. The door check replies “Closed”. What reaches your screen?",
+          "options": [
+            "Closed",
+            "CLOSED Thanks",
+            "CLOSED THANKS"
+          ],
+          "answer": 2,
+          "explain": "The early reply still gets both steps. Thanks joins before the capitals step runs."
+        }
+      }
+    ]
+  },
+  {
+    "id": "guided-hidden-jobs",
+    "project": "npm 11.5.2",
+    "title": "I asked for a poster. Who sent it to print?",
+    "slides": [
+      {
+        "type": "cover",
+        "stage": "Imagine",
+        "title": "I asked for a poster. Who sent it to print?",
+        "caption": "Your project has a job called Poster that draws a design. You ask npm to run it. Somewhere across the room, a printer wakes up. Where did that order come from?",
+        "visual": "route",
+        "labels": [
+          "Before",
+          "Poster",
+          "After",
+          "On your desk"
+        ],
+        "values": [
+          "Check fonts",
+          "Draw design",
+          "Print a copy",
+          "?"
+        ],
+        "sources": [
+          {
+            "file": "lib/commands/run.js",
+            "line": 123,
+            "why": "The chosen job is already on the list before npm checks whether to add other jobs."
+          },
+          {
+            "file": "lib/commands/run.js",
+            "line": 126,
+            "why": "Inside the check for automatic jobs, npm puts a matching setup job at the front."
+          },
+          {
+            "file": "lib/commands/run.js",
+            "line": 130,
+            "why": "It appends a matching follow-up job at the end."
+          },
+          {
+            "file": "lib/commands/run.js",
+            "line": 134,
+            "why": "npm runs the list one job at a time."
+          }
+        ],
+        "pick": 0
+      },
+      {
+        "type": "predict",
+        "stage": "Predict",
+        "title": "Automatic jobs on",
+        "caption": "You only asked for a design. Watch what happens just before and after the drawing.",
+        "visual": "route",
+        "labels": [
+          "Before",
+          "Poster",
+          "After",
+          "On your desk"
+        ],
+        "values": [
+          "Check fonts",
+          "Draw design",
+          "Print a copy",
+          "?"
+        ],
+        "sources": [
+          {
+            "file": "lib/commands/run.js",
+            "line": 123,
+            "why": "The chosen job is already on the list before npm checks whether to add other jobs."
+          },
+          {
+            "file": "lib/commands/run.js",
+            "line": 126,
+            "why": "Inside the check for automatic jobs, npm puts a matching setup job at the front."
+          },
+          {
+            "file": "lib/commands/run.js",
+            "line": 130,
+            "why": "It appends a matching follow-up job at the end."
+          },
+          {
+            "file": "lib/commands/run.js",
+            "line": 134,
+            "why": "npm runs the list one job at a time."
+          }
+        ],
+        "pick": 0
+      },
+      {
+        "type": "result",
+        "stage": "Reveal",
+        "title": "Automatic jobs on",
+        "caption": "The project named a font check for before Poster and a print job for after it. All three jobs finish, and out comes a sheet of paper.",
+        "visual": "route",
+        "labels": [
+          "Before",
+          "Poster",
+          "After",
+          "On your desk"
+        ],
+        "values": [
+          "Check fonts",
+          "Draw design",
+          "Print a copy",
+          "Paper poster"
+        ],
+        "sources": [
+          {
+            "file": "lib/commands/run.js",
+            "line": 123,
+            "why": "The chosen job is already on the list before npm checks whether to add other jobs."
+          },
+          {
+            "file": "lib/commands/run.js",
+            "line": 126,
+            "why": "Inside the check for automatic jobs, npm puts a matching setup job at the front."
+          },
+          {
+            "file": "lib/commands/run.js",
+            "line": 130,
+            "why": "It appends a matching follow-up job at the end."
+          },
+          {
+            "file": "lib/commands/run.js",
+            "line": 134,
+            "why": "npm runs the list one job at a time."
+          }
+        ],
+        "pick": 4
+      },
+      {
+        "type": "predict",
+        "stage": "Predict",
+        "title": "Automatic jobs off",
+        "caption": "Turn off automatic jobs. Do you lose the design along with the paper copy?",
+        "visual": "route",
+        "labels": [
+          "Before",
+          "Poster",
+          "After",
+          "On your desk"
+        ],
+        "values": [
+          "Skipped",
+          "Draw design",
+          "Skipped",
+          "?"
+        ],
+        "sources": [
+          {
+            "file": "lib/commands/run.js",
+            "line": 123,
+            "why": "The chosen job is already on the list before npm checks whether to add other jobs."
+          },
+          {
+            "file": "lib/commands/run.js",
+            "line": 126,
+            "why": "Inside the check for automatic jobs, npm puts a matching setup job at the front."
+          },
+          {
+            "file": "lib/commands/run.js",
+            "line": 130,
+            "why": "It appends a matching follow-up job at the end."
+          },
+          {
+            "file": "lib/commands/run.js",
+            "line": 134,
+            "why": "npm runs the list one job at a time."
+          }
+        ],
+        "pick": 0
+      },
+      {
+        "type": "result",
+        "stage": "Reveal",
+        "title": "Automatic jobs off",
+        "caption": "The design still gets drawn. The printer stays quiet because printing belonged to the extra job.",
+        "visual": "route",
+        "labels": [
+          "Before",
+          "Poster",
+          "After",
+          "On your desk"
+        ],
+        "values": [
+          "Skipped",
+          "Draw design",
+          "Skipped",
+          "No paper"
+        ],
+        "sources": [
+          {
+            "file": "lib/commands/run.js",
+            "line": 123,
+            "why": "The chosen job is already on the list before npm checks whether to add other jobs."
+          },
+          {
+            "file": "lib/commands/run.js",
+            "line": 126,
+            "why": "Inside the check for automatic jobs, npm puts a matching setup job at the front."
+          },
+          {
+            "file": "lib/commands/run.js",
+            "line": 130,
+            "why": "It appends a matching follow-up job at the end."
+          },
+          {
+            "file": "lib/commands/run.js",
+            "line": 134,
+            "why": "npm runs the list one job at a time."
+          }
+        ],
+        "pick": 4
+      },
+      {
+        "type": "compare",
+        "stage": "Compare",
+        "title": "What changed?",
+        "caption": "Projects can name two extra jobs to run before and after a chosen job. npm lines them up in order. Turn off automatic jobs and the one you asked for still runs.",
+        "visual": "stack",
+        "labels": [
+          "Automatic jobs on",
+          "Automatic jobs off"
+        ],
+        "values": [
+          "Paper poster",
+          "No paper"
+        ],
+        "sources": [
+          {
+            "file": "lib/commands/run.js",
+            "line": 123,
+            "why": "The chosen job is already on the list before npm checks whether to add other jobs."
+          },
+          {
+            "file": "lib/commands/run.js",
+            "line": 126,
+            "why": "Inside the check for automatic jobs, npm puts a matching setup job at the front."
+          },
+          {
+            "file": "lib/commands/run.js",
+            "line": 130,
+            "why": "It appends a matching follow-up job at the end."
+          },
+          {
+            "file": "lib/commands/run.js",
+            "line": 134,
+            "why": "npm runs the list one job at a time."
+          }
+        ]
+      },
+      {
+        "type": "quiz",
+        "stage": "Try it",
+        "title": "A music project tunes an instrument before recording and sends the song afterward. You request Record with automatic jobs off. What happens?",
+        "caption": "Choose a numbered answer to test your prediction.",
+        "quiz": {
+          "question": "A music project tunes an instrument before recording and sends the song afterward. You request Record with automatic jobs off. What happens?",
+          "options": [
+            "It tunes and records",
+            "It only records",
+            "It records and sends"
+          ],
+          "answer": 1,
+          "explain": "Record is the job you chose. The two jobs the project attached to it both sit this one out."
+        }
+      }
+    ]
+  },
+  {
+    "id": "guided-nearest-note",
+    "project": "nvm bab86d5",
+    "title": "Why did the older version win?",
+    "slides": [
+      {
+        "type": "cover",
+        "stage": "Imagine",
+        "title": "Why did the older version win?",
+        "caption": "Your computer has three versions of Node, the program that runs your app. Your team left notes in nested folders. Ask nvm to choose for you. Which note counts?",
+        "visual": "stack",
+        "labels": [
+          "Here",
+          "One level up",
+          "Two levels up"
+        ],
+        "values": [
+          "Empty",
+          "Node 18",
+          "Node 22"
+        ],
+        "sources": [
+          {
+            "file": "nvm.sh",
+            "line": 3635,
+            "why": "The switch command looks for a note when you leave out the version."
+          },
+          {
+            "file": "nvm.sh",
+            "line": 464,
+            "why": "The search looks for a specifically named file."
+          },
+          {
+            "file": "nvm.sh",
+            "line": 456,
+            "why": "It climbs another level only while the file is missing."
+          }
+        ],
+        "pick": 0
+      },
+      {
+        "type": "predict",
+        "stage": "Predict",
+        "title": "Two notes disagree",
+        "caption": "Start in the folder with no note. Is a newer version a good enough reason to keep looking?",
+        "visual": "stack",
+        "labels": [
+          "Here",
+          "One level up",
+          "Two levels up"
+        ],
+        "values": [
+          "Empty",
+          "Node 18",
+          "Node 22"
+        ],
+        "sources": [
+          {
+            "file": "nvm.sh",
+            "line": 3635,
+            "why": "The switch command looks for a note when you leave out the version."
+          },
+          {
+            "file": "nvm.sh",
+            "line": 464,
+            "why": "The search looks for a specifically named file."
+          },
+          {
+            "file": "nvm.sh",
+            "line": 456,
+            "why": "It climbs another level only while the file is missing."
+          }
+        ],
+        "pick": 0
+      },
+      {
+        "type": "result",
+        "stage": "Reveal",
+        "title": "Two notes disagree",
+        "caption": "There’s no note here. One level up says 18. The search stops before it ever sees 22.",
+        "visual": "stack",
+        "labels": [
+          "Here",
+          "One level up",
+          "Two levels up"
+        ],
+        "values": [
+          "Empty",
+          "Node 18",
+          "Node 22"
+        ],
+        "sources": [
+          {
+            "file": "nvm.sh",
+            "line": 3635,
+            "why": "The switch command looks for a note when you leave out the version."
+          },
+          {
+            "file": "nvm.sh",
+            "line": 464,
+            "why": "The search looks for a specifically named file."
+          },
+          {
+            "file": "nvm.sh",
+            "line": 456,
+            "why": "It climbs another level only while the file is missing."
+          }
+        ],
+        "pick": 2
+      },
+      {
+        "type": "predict",
+        "stage": "Predict",
+        "title": "Leave a note here",
+        "caption": "Leave a note right here. How many other folders does the search have to visit?",
+        "visual": "stack",
+        "labels": [
+          "Here",
+          "One level up",
+          "Two levels up"
+        ],
+        "values": [
+          "Node 20",
+          "Node 18",
+          "Node 22"
+        ],
+        "sources": [
+          {
+            "file": "nvm.sh",
+            "line": 3635,
+            "why": "The switch command looks for a note when you leave out the version."
+          },
+          {
+            "file": "nvm.sh",
+            "line": 464,
+            "why": "The search looks for a specifically named file."
+          },
+          {
+            "file": "nvm.sh",
+            "line": 456,
+            "why": "It climbs another level only while the file is missing."
+          }
+        ],
+        "pick": 0
+      },
+      {
+        "type": "result",
+        "stage": "Reveal",
+        "title": "Leave a note here",
+        "caption": "Run the same switch again. The new note is right here, so nvm chooses 20 without climbing at all.",
+        "visual": "stack",
+        "labels": [
+          "Here",
+          "One level up",
+          "Two levels up"
+        ],
+        "values": [
+          "Node 20",
+          "Node 18",
+          "Node 22"
+        ],
+        "sources": [
+          {
+            "file": "nvm.sh",
+            "line": 3635,
+            "why": "The switch command looks for a note when you leave out the version."
+          },
+          {
+            "file": "nvm.sh",
+            "line": 464,
+            "why": "The search looks for a specifically named file."
+          },
+          {
+            "file": "nvm.sh",
+            "line": 456,
+            "why": "It climbs another level only while the file is missing."
+          }
+        ],
+        "pick": 1
+      },
+      {
+        "type": "compare",
+        "stage": "Compare",
+        "title": "What changed?",
+        "caption": "Each note is a tiny file called .nvmrc. When you ask nvm to switch without naming a version, it looks here, then one folder up at a time. The first note ends the search.",
+        "visual": "stack",
+        "labels": [
+          "Two notes disagree",
+          "Leave a note here"
+        ],
+        "values": [
+          "Node 18",
+          "Node 20"
+        ],
+        "sources": [
+          {
+            "file": "nvm.sh",
+            "line": 3635,
+            "why": "The switch command looks for a note when you leave out the version."
+          },
+          {
+            "file": "nvm.sh",
+            "line": 464,
+            "why": "The search looks for a specifically named file."
+          },
+          {
+            "file": "nvm.sh",
+            "line": 456,
+            "why": "It climbs another level only while the file is missing."
+          }
+        ]
+      },
+      {
+        "type": "quiz",
+        "stage": "Try it",
+        "title": "You step into a new, empty folder inside the folder marked 20. You ask nvm to choose again. Which version wins?",
+        "caption": "Choose a numbered answer to test your prediction.",
+        "quiz": {
+          "question": "You step into a new, empty folder inside the folder marked 20. You ask nvm to choose again. Which version wins?",
+          "options": [
+            "Node 18",
+            "Node 22",
+            "Node 20"
+          ],
+          "answer": 2,
+          "explain": "Your starting point moved. One step up now lands on 20, so the other notes stay out of sight."
+        }
+      }
+    ]
+  },
+  {
+    "id": "guided-shopping-list",
+    "project": "Homebrew 013bf00d55",
+    "title": "One order. Why two receipts?",
+    "slides": [
+      {
+        "type": "cover",
+        "stage": "Imagine",
+        "title": "One order. Why two receipts?",
+        "caption": "You need a drawing app and a tool to shrink pictures. Both are new to your computer. Homebrew can show you what it would install. Why might that preview look like two receipts?",
+        "visual": "route",
+        "labels": [
+          "Order",
+          "App list",
+          "Tool list",
+          "New installs"
+        ],
+        "values": [
+          "Drawing app",
+          "Drawing app",
+          "Skipped",
+          "?"
+        ],
+        "sources": [
+          {
+            "file": "Library/Homebrew/cmd/install.rb",
+            "line": 207,
+            "why": "One order is split into two groups by package type."
+          },
+          {
+            "file": "Library/Homebrew/cmd/install.rb",
+            "line": 226,
+            "why": "The app group gets its own preview."
+          },
+          {
+            "file": "Library/Homebrew/cmd/install.rb",
+            "line": 229,
+            "why": "After showing the app list, Homebrew can stop here only if the other list is empty."
+          },
+          {
+            "file": "Library/Homebrew/install.rb",
+            "line": 364,
+            "why": "The tool preview groups the planned actions and returns before the installation loop."
+          }
+        ],
+        "pick": 0
+      },
+      {
+        "type": "predict",
+        "stage": "Predict",
+        "title": "Preview an app",
+        "caption": "For the drawing app alone, how many items get installed when you ask for a preview?",
+        "visual": "route",
+        "labels": [
+          "Order",
+          "App list",
+          "Tool list",
+          "New installs"
+        ],
+        "values": [
+          "Drawing app",
+          "Drawing app",
+          "Skipped",
+          "?"
+        ],
+        "sources": [
+          {
+            "file": "Library/Homebrew/cmd/install.rb",
+            "line": 207,
+            "why": "One order is split into two groups by package type."
+          },
+          {
+            "file": "Library/Homebrew/cmd/install.rb",
+            "line": 226,
+            "why": "The app group gets its own preview."
+          },
+          {
+            "file": "Library/Homebrew/cmd/install.rb",
+            "line": 229,
+            "why": "After showing the app list, Homebrew can stop here only if the other list is empty."
+          },
+          {
+            "file": "Library/Homebrew/install.rb",
+            "line": 364,
+            "why": "The tool preview groups the planned actions and returns before the installation loop."
+          }
+        ],
+        "pick": 0
+      },
+      {
+        "type": "result",
+        "stage": "Reveal",
+        "title": "Preview an app",
+        "caption": "Homebrew shows the drawing app and can stop there. Nothing else was ordered.",
+        "visual": "route",
+        "labels": [
+          "Order",
+          "App list",
+          "Tool list",
+          "New installs"
+        ],
+        "values": [
+          "Drawing app",
+          "Drawing app",
+          "Skipped",
+          "Zero"
+        ],
+        "sources": [
+          {
+            "file": "Library/Homebrew/cmd/install.rb",
+            "line": 207,
+            "why": "One order is split into two groups by package type."
+          },
+          {
+            "file": "Library/Homebrew/cmd/install.rb",
+            "line": 226,
+            "why": "The app group gets its own preview."
+          },
+          {
+            "file": "Library/Homebrew/cmd/install.rb",
+            "line": 229,
+            "why": "After showing the app list, Homebrew can stop here only if the other list is empty."
+          },
+          {
+            "file": "Library/Homebrew/install.rb",
+            "line": 364,
+            "why": "The tool preview groups the planned actions and returns before the installation loop."
+          }
+        ],
+        "pick": 4
+      },
+      {
+        "type": "predict",
+        "stage": "Predict",
+        "title": "Add a tool",
+        "caption": "The order now includes a tool. Can Homebrew stop after showing the drawing app?",
+        "visual": "route",
+        "labels": [
+          "Order",
+          "App list",
+          "Tool list",
+          "New installs"
+        ],
+        "values": [
+          "App and tool",
+          "Drawing app",
+          "Image shrinker",
+          "?"
+        ],
+        "sources": [
+          {
+            "file": "Library/Homebrew/cmd/install.rb",
+            "line": 207,
+            "why": "One order is split into two groups by package type."
+          },
+          {
+            "file": "Library/Homebrew/cmd/install.rb",
+            "line": 226,
+            "why": "The app group gets its own preview."
+          },
+          {
+            "file": "Library/Homebrew/cmd/install.rb",
+            "line": 229,
+            "why": "After showing the app list, Homebrew can stop here only if the other list is empty."
+          },
+          {
+            "file": "Library/Homebrew/install.rb",
+            "line": 364,
+            "why": "The tool preview groups the planned actions and returns before the installation loop."
+          }
+        ],
+        "pick": 0
+      },
+      {
+        "type": "result",
+        "stage": "Reveal",
+        "title": "Add a tool",
+        "caption": "The first receipt looks just the same. Now there’s a second list to show. Seeing both items in the plan still leaves you with zero new installs.",
+        "visual": "route",
+        "labels": [
+          "Order",
+          "App list",
+          "Tool list",
+          "New installs"
+        ],
+        "values": [
+          "App and tool",
+          "Drawing app",
+          "Image shrinker",
+          "Zero"
+        ],
+        "sources": [
+          {
+            "file": "Library/Homebrew/cmd/install.rb",
+            "line": 207,
+            "why": "One order is split into two groups by package type."
+          },
+          {
+            "file": "Library/Homebrew/cmd/install.rb",
+            "line": 226,
+            "why": "The app group gets its own preview."
+          },
+          {
+            "file": "Library/Homebrew/cmd/install.rb",
+            "line": 229,
+            "why": "After showing the app list, Homebrew can stop here only if the other list is empty."
+          },
+          {
+            "file": "Library/Homebrew/install.rb",
+            "line": 364,
+            "why": "The tool preview groups the planned actions and returns before the installation loop."
+          }
+        ],
+        "pick": 4
+      },
+      {
+        "type": "compare",
+        "stage": "Compare",
+        "title": "What changed?",
+        "caption": "Homebrew sorts the order by how each item is packaged. Here the app goes on one list and the tool on another. A dry run means you see the plan without installing the items.",
+        "visual": "stack",
+        "labels": [
+          "Preview an app",
+          "Add a tool"
+        ],
+        "values": [
+          "Zero",
+          "Zero"
+        ],
+        "sources": [
+          {
+            "file": "Library/Homebrew/cmd/install.rb",
+            "line": 207,
+            "why": "One order is split into two groups by package type."
+          },
+          {
+            "file": "Library/Homebrew/cmd/install.rb",
+            "line": 226,
+            "why": "The app group gets its own preview."
+          },
+          {
+            "file": "Library/Homebrew/cmd/install.rb",
+            "line": 229,
+            "why": "After showing the app list, Homebrew can stop here only if the other list is empty."
+          },
+          {
+            "file": "Library/Homebrew/install.rb",
+            "line": 364,
+            "why": "The tool preview groups the planned actions and returns before the installation loop."
+          }
+        ]
+      },
+      {
+        "type": "quiz",
+        "stage": "Try it",
+        "title": "You preview a new tool and then a new app in one order, tool first. Which list will you see first?",
+        "caption": "Choose a numbered answer to test your prediction.",
+        "quiz": {
+          "question": "You preview a new tool and then a new app in one order, tool first. Which list will you see first?",
+          "options": [
+            "The app list",
+            "The tool list",
+            "Only the tool list"
+          ],
+          "answer": 0,
+          "explain": "Homebrew sorts the order before it shows either group. The app preview comes first even when the tool was the first thing you asked for."
+        }
+      }
+    ]
+  },
+  {
+    "id": "guided-invisible-typo",
+    "project": "Ziglings f39b462",
+    "title": "Can moving one space cost you a pass?",
+    "slides": [
+      {
+        "type": "cover",
+        "stage": "Imagine",
+        "title": "Can moving one space cost you a pass?",
+        "caption": "Exercise 31 wants the word ZIG with an exclamation mark. Your answer looks right and the exercise still fails. Let’s give each space a little dot so we can see it.",
+        "visual": "route",
+        "labels": [
+          "Printed",
+          "After cleanup",
+          "Exact match?",
+          "Verdict"
+        ],
+        "values": [
+          "ZIG!·",
+          "ZIG!",
+          "Yes",
+          "?"
+        ],
+        "sources": [
+          {
+            "file": "rivendell/elrond.zig",
+            "line": 718,
+            "why": "Exercise 31 expects exactly these four characters."
+          },
+          {
+            "file": "rivendell/elrond.zig",
+            "line": 417,
+            "why": "Ziglings cleans the text before comparing it."
+          },
+          {
+            "file": "rivendell/elrond.zig",
+            "line": 493,
+            "why": "Each line loses spaces at its right edge."
+          },
+          {
+            "file": "rivendell/elrond.zig",
+            "line": 444,
+            "why": "Any remaining difference causes a mismatch."
+          }
+        ],
+        "pick": 0
+      },
+      {
+        "type": "predict",
+        "stage": "Predict",
+        "title": "Space at the end",
+        "caption": "The dot on the right is a space. Does it survive the cleanup?",
+        "visual": "route",
+        "labels": [
+          "Printed",
+          "After cleanup",
+          "Exact match?",
+          "Verdict"
+        ],
+        "values": [
+          "ZIG!·",
+          "ZIG!",
+          "Yes",
+          "?"
+        ],
+        "sources": [
+          {
+            "file": "rivendell/elrond.zig",
+            "line": 718,
+            "why": "Exercise 31 expects exactly these four characters."
+          },
+          {
+            "file": "rivendell/elrond.zig",
+            "line": 417,
+            "why": "Ziglings cleans the text before comparing it."
+          },
+          {
+            "file": "rivendell/elrond.zig",
+            "line": 493,
+            "why": "Each line loses spaces at its right edge."
+          },
+          {
+            "file": "rivendell/elrond.zig",
+            "line": 444,
+            "why": "Any remaining difference causes a mismatch."
+          }
+        ],
+        "pick": 0
+      },
+      {
+        "type": "result",
+        "stage": "Reveal",
+        "title": "Space at the end",
+        "caption": "The dot marks a space at the right edge. Brush it away and the four expected characters line up perfectly.",
+        "visual": "route",
+        "labels": [
+          "Printed",
+          "After cleanup",
+          "Exact match?",
+          "Verdict"
+        ],
+        "values": [
+          "ZIG!·",
+          "ZIG!",
+          "Yes",
+          "Pass"
+        ],
+        "sources": [
+          {
+            "file": "rivendell/elrond.zig",
+            "line": 718,
+            "why": "Exercise 31 expects exactly these four characters."
+          },
+          {
+            "file": "rivendell/elrond.zig",
+            "line": 417,
+            "why": "Ziglings cleans the text before comparing it."
+          },
+          {
+            "file": "rivendell/elrond.zig",
+            "line": 493,
+            "why": "Each line loses spaces at its right edge."
+          },
+          {
+            "file": "rivendell/elrond.zig",
+            "line": 444,
+            "why": "Any remaining difference causes a mismatch."
+          }
+        ],
+        "pick": 4
+      },
+      {
+        "type": "predict",
+        "stage": "Predict",
+        "title": "Move it to the front",
+        "caption": "Move the same dot to the left. Where does the first mismatch appear?",
+        "visual": "route",
+        "labels": [
+          "Printed",
+          "After cleanup",
+          "Exact match?",
+          "Verdict"
+        ],
+        "values": [
+          "·ZIG!",
+          "·ZIG!",
+          "No",
+          "?"
+        ],
+        "sources": [
+          {
+            "file": "rivendell/elrond.zig",
+            "line": 718,
+            "why": "Exercise 31 expects exactly these four characters."
+          },
+          {
+            "file": "rivendell/elrond.zig",
+            "line": 417,
+            "why": "Ziglings cleans the text before comparing it."
+          },
+          {
+            "file": "rivendell/elrond.zig",
+            "line": 493,
+            "why": "Each line loses spaces at its right edge."
+          },
+          {
+            "file": "rivendell/elrond.zig",
+            "line": 444,
+            "why": "Any remaining difference causes a mismatch."
+          }
+        ],
+        "pick": 0
+      },
+      {
+        "type": "result",
+        "stage": "Reveal",
+        "title": "Move it to the front",
+        "caption": "Moving the same space to the front puts it out of reach. Now the first character is a space where the checker expects the letter Z.",
+        "visual": "route",
+        "labels": [
+          "Printed",
+          "After cleanup",
+          "Exact match?",
+          "Verdict"
+        ],
+        "values": [
+          "·ZIG!",
+          "·ZIG!",
+          "No",
+          "Try again"
+        ],
+        "sources": [
+          {
+            "file": "rivendell/elrond.zig",
+            "line": 718,
+            "why": "Exercise 31 expects exactly these four characters."
+          },
+          {
+            "file": "rivendell/elrond.zig",
+            "line": 417,
+            "why": "Ziglings cleans the text before comparing it."
+          },
+          {
+            "file": "rivendell/elrond.zig",
+            "line": 493,
+            "why": "Each line loses spaces at its right edge."
+          },
+          {
+            "file": "rivendell/elrond.zig",
+            "line": 444,
+            "why": "Any remaining difference causes a mismatch."
+          }
+        ],
+        "pick": 4
+      },
+      {
+        "type": "compare",
+        "stage": "Compare",
+        "title": "What changed?",
+        "caption": "Ziglings brushes spaces off the end of each line. It then checks what’s left against the expected answer. Every character counts. A space on the left or in the middle survives.",
+        "visual": "stack",
+        "labels": [
+          "Space at the end",
+          "Move it to the front"
+        ],
+        "values": [
+          "Pass",
+          "Try again"
+        ],
+        "sources": [
+          {
+            "file": "rivendell/elrond.zig",
+            "line": 718,
+            "why": "Exercise 31 expects exactly these four characters."
+          },
+          {
+            "file": "rivendell/elrond.zig",
+            "line": 417,
+            "why": "Ziglings cleans the text before comparing it."
+          },
+          {
+            "file": "rivendell/elrond.zig",
+            "line": 493,
+            "why": "Each line loses spaces at its right edge."
+          },
+          {
+            "file": "rivendell/elrond.zig",
+            "line": 444,
+            "why": "Any remaining difference causes a mismatch."
+          }
+        ]
+      },
+      {
+        "type": "quiz",
+        "stage": "Try it",
+        "title": "You print ZIG·!· with one space before the exclamation mark and one after it. What does the checker compare to the answer?",
+        "caption": "Choose a numbered answer to test your prediction.",
+        "quiz": {
+          "question": "You print ZIG·!· with one space before the exclamation mark and one after it. What does the checker compare to the answer?",
+          "options": [
+            "ZIG!",
+            "ZIG·!",
+            "ZIG·!·"
+          ],
+          "answer": 1,
+          "explain": "The last space disappears. The exclamation mark protects the other one from being brushed away, so the answer still fails."
+        }
+      }
+    ]
+  }
+]
