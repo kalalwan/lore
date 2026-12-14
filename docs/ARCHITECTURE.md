@@ -1,9 +1,14 @@
 # Architecture
 
-lore is a Node.js command-line tool with no npm dependencies, plus a single-page web app in plain
-JavaScript. This document explains how a course is made, how it stays current, and where each part
+Lore is a Node.js terminal application with an optional browser interface. This document explains how a course is made, how it stays current, and where each part
 lives. For the teaching engine (moves, critic, story mode, machines, the beat sheet), see
 [TEACHING.md](../TEACHING.md).
+
+## Terminal slides
+
+`src/terminal/deck.js` builds slides directly from the current planner or the bundled examples. A prediction and its reveal are distinct steps. Only the reader changes slides. `art.js` draws native RGBA frames with a canvas, reusing the project film and adding adjustable visual experiments. The range of each experiment comes from `examples/effects.js`.
+
+`player.js` writes captions as terminal text and transmits compressed frames using the [Kitty graphics protocol](https://sw.kovidgoyal.net/kitty/graphics-protocol/) implemented by [Ghostty](https://lib.ghostty.org/vt/guide-images.html). Frames replace one placement and respect output backpressure. The clock runs only during a transition. Exiting removes the placement, restores the cursor and returns to the previous screen. Text mode uses the same reader state. A terminal session requires no web server or narration.
 
 ## The pieces
 

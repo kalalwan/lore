@@ -1,5 +1,5 @@
 #!/bin/sh
-# Puts the `lore` command on your PATH. No dependencies are downloaded.
+# Puts the `lore` command on your PATH. Install the local graphics renderer and link the CLI.
 set -e
 cd "$(dirname "$0")"
 if ! command -v node >/dev/null 2>&1; then
@@ -11,6 +11,7 @@ if [ "$major" -lt 20 ]; then
   echo "lore needs Node.js 20 or newer (you have $(node -v))."
   exit 1
 fi
+npm install --omit=dev --no-audit --no-fund
 chmod +x bin/lore.js
 if npm link >/dev/null 2>&1; then
   echo "Installed. Open a terminal in any repository and run: lore"

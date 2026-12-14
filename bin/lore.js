@@ -21,7 +21,7 @@ const PREFS = join(LORE_HOME, 'prefs.json');
 const args = process.argv.slice(2);
 const flag = (name) => args.includes(`--${name}`);
 const opt = (name, d) => { const i = args.indexOf(`--${name}`); return i >= 0 && args[i + 1] && !args[i + 1].startsWith('--') ? args[i + 1] : d; };
-const VALUED = new Set(['--agent','--import','--check','--focus','--experiment', '--model', '--port', '--dir', '--voice', '--style', '--provider', '--out', '--fps', '--size']);
+const VALUED = new Set(['--lesson','--agent','--import','--check','--focus','--experiment', '--model', '--port', '--dir', '--voice', '--style', '--provider', '--out', '--fps', '--size']);
 const cmd = args.find((a, i) => !a.startsWith('-') && !VALUED.has(args[i - 1])) || '';
 
 function repoRoot(dir) {
@@ -40,7 +40,10 @@ function help() {
 
   ${c.bold('Usage')}  run ${c.yellow('lore')} inside any repository
 
-    ${c.yellow('lore')}                    guided flow: analyze, generate lessons, open the course
+    ${c.yellow('lore')}                    study this repository in the terminal
+    ${c.yellow('lore demo')}               interactive slides from Three.js, FFmpeg and more
+    ${c.yellow('lore slides')}             [--dir path] [--lesson id] [--text | --graphics] [--still]
+    ${c.yellow('lore start')}              choose a terminal activity [--web for website options]
     ${c.yellow('lore direct')}          design a course [--agent codex|claude|manual] [--focus "…"] [--import plan.json | --check plan.json]
     ${c.yellow('lore studio')}          open the visual lab [--dir project] [--experiment results.json] [--out new.html]
     ${c.yellow('lore plan')}               review the curriculum: skip, add, rename, set the audience
@@ -270,6 +273,11 @@ async function openLab(root, includeProject = true) {
   openBrowser((await import('node:url')).pathToFileURL(path).href);
 }
 
+async function terminalSlides(root,demo=false) {
+  const { slides }=await import('../src/terminal/player.js');
+  return slides(root,{demo,lesson:opt('lesson'),graphics:flag('graphics'),text:flag('text'),still:flag('still')});
+}
+
 async function direct(root, interactive=false) {
   const { author, importPlan } = await import('../src/director.js');
   if (['import','check','agent','focus'].some(k=>flag(k)&&!opt(k))) throw new LoreError('Supply a value after each option.');
@@ -300,8 +308,9 @@ async function direct(root, interactive=false) {
   console.log(plan.title+' · '+plural(plan.lessons.length,'lesson')+' · '+plan.lessons.flatMap(l=>l.proof).length+' source locations matched');
   if(flag('check'))return;
   excludeFromGit(root);
-  console.log('Saved .lore/lessons.json. Run lore build to include these films in the full course.');
-  return openLab(root);
+  console.log('Saved .lore/lessons.json. Run lore to study these slides again.');
+  if(flag('web')||opt('out'))return openLab(root);
+  if(!flag('no-open'))return terminalSlides(root);
 }
 
 async function guided(root) {
@@ -403,6 +412,18 @@ async function main() {
   if (flag('version') || flag('v')) return console.log(`lore ${VERSION}`);
   const prefs = readJSON(PREFS, {});
 
+  if(cmd==='start'&&!flag('web')&&ui.isTTY){
+    const mode=await ui.select('What would you like to explore?',[
+      {value:'slides',label:'Study this project',hint:'self-paced slides'},
+      {value:'demo',label:'Try the cinema experiments',hint:'camera tricks, green screens and music'},
+      {value:'direct',label:'Design lessons with a coding agent',hint:'Codex, Claude Code or a saved plan'},
+      {value:'exit',label:'Quit'},
+    ]);
+    if(mode==='exit')return;
+    if(mode==='direct')return direct(root,true);
+    return terminalSlides(root,mode==='demo');
+  }
+  if(cmd==='demo'||cmd==='slides'||((!cmd||cmd==='start')&&!flag('web')))return terminalSlides(root,cmd==='demo'||flag('demo'));
   if (cmd === 'direct') return direct(root);
   if (cmd === 'studio') return openLab(root, !!opt('dir'));
   if (cmd === 'list') {
