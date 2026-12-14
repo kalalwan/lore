@@ -1,5 +1,4 @@
-node_modules/
-.lore/
+/lore
+/.lore/
 .DS_Store
-_lore-site/
-*.tgz
+/dist/
