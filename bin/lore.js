@@ -21,7 +21,7 @@ const PREFS = join(LORE_HOME, 'prefs.json');
 const args = process.argv.slice(2);
 const flag = (name) => args.includes(`--${name}`);
 const opt = (name, d) => { const i = args.indexOf(`--${name}`); return i >= 0 && args[i + 1] && !args[i + 1].startsWith('--') ? args[i + 1] : d; };
-const VALUED = new Set(['--lesson','--agent','--import','--check','--focus','--experiment', '--model', '--port', '--dir', '--voice', '--style', '--provider', '--out', '--fps', '--size']);
+const VALUED = new Set(['--question','--path','--base','--pr','--lesson','--agent','--import','--check','--focus','--experiment', '--model', '--port', '--dir', '--voice', '--style', '--provider', '--out', '--fps', '--size']);
 const cmd = args.find((a, i) => !a.startsWith('-') && !VALUED.has(args[i - 1])) || '';
 
 function repoRoot(dir) {
@@ -41,6 +41,13 @@ function help() {
   ${c.bold('Usage')}  run ${c.yellow('lore')} inside any repository
 
     ${c.yellow('lore')}                    study this repository in the terminal
+    ${c.yellow('lore setup')}              install agent skills [codex|claude|grok|all]
+    ${c.yellow('lore ask "…"')}            --agent codex|claude|grok [--path src] [--last | --changes | --pr 42 | --base origin/main]
+    ${c.yellow('lore ask --follow "…"')}   continue from the slide you were studying
+    ${c.yellow('lore open')}               resume the latest agent lesson in this checkout
+    ${c.yellow('lore brief')}              build evidence for the skill using the same scope and agent options as ask
+    ${c.yellow('lore publish REQUEST_ID')}  validate a lesson from stdin [--no-open]
+    ${c.yellow('lore forget')}             clear this checkout’s local agent lessons
     ${c.yellow('lore demo')}               interactive slides from Three.js, FFmpeg and more
     ${c.yellow('lore slides')}             [--dir path] [--lesson id] [--text | --graphics] [--still]
     ${c.yellow('lore start')}              choose a terminal activity [--web for website options]
@@ -402,6 +409,10 @@ async function guided(root) {
 
 async function main() {
   const root = repoRoot(resolve(opt('dir', process.cwd())));
+  if(!flag('help')&&!flag('version')&&['setup','ask','brief','publish','open','forget'].includes(cmd)){
+    const {coach}=await import('../src/coach/cli.js');
+    return coach(cmd,args,realpathSync(root),SELF);
+  }
   const style = opt('style');
   if (style) {
     if (!['story', 'explainer'].includes(style)) { console.log('--style takes "explainer".'); process.exit(1); }
@@ -412,14 +423,27 @@ async function main() {
   if (flag('version') || flag('v')) return console.log(`lore ${VERSION}`);
   const prefs = readJSON(PREFS, {});
 
-  if(cmd==='start'&&!flag('web')&&ui.isTTY){
+  if(!cmd&&ui.isTTY&&!flag('web')&&!flag('demo')&&!opt('lesson')){
+    const {session,deckFor}=await import('../src/coach/session.js');
+    if(session(root))return (await import('../src/terminal/player.js')).slides(root,{deck:deckFor(root),text:flag('text'),still:flag('still'),graphics:flag('graphics')});
+  }
+  if((cmd==='start'||(!cmd&&!flag('demo')&&!opt('lesson')&&!flag('text')&&!flag('graphics')&&!flag('still')))&&!flag('web')&&ui.isTTY){
     const mode=await ui.select('What would you like to explore?',[
-      {value:'slides',label:'Study this project',hint:'self-paced slides'},
+      {value:'ask',label:'Ask Lore',hint:'learn with your coding agent'},
+      {value:'setup',label:'Use Lore inside my agent',hint:'install a personal skill'},
+      {value:'slides',label:'Study this project offline',hint:'self-paced slides'},
       {value:'demo',label:'Try the cinema experiments',hint:'camera tricks, green screens and music'},
       {value:'direct',label:'Design lessons with a coding agent',hint:'Codex, Claude Code or a saved plan'},
       {value:'exit',label:'Quit'},
     ]);
     if(mode==='exit')return;
+    if(mode==='ask'||mode==='setup'){
+      const {coach}=await import('../src/coach/cli.js');
+      const {selectAgent}=await import('../src/coach/menu.js');
+      const argv=await selectAgent(mode);
+      if(argv)return coach(mode,argv,realpathSync(root),SELF);
+      return;
+    }
     if(mode==='direct')return direct(root,true);
     return terminalSlides(root,mode==='demo');
   }

@@ -1,0 +1,40 @@
+# Studying with a coding agent
+
+Ask a question while the design decisions are still in your coding conversation. For example, “Lore, show me why changing the score didn't redraw the screen. Start with a person watching a game.” Ask the next question in that conversation to keep its full context. The agent can check implementation details and tests using its existing permissions. It writes the lesson, quiz, symbols, analogies, explanations, and suggested next questions.
+
+## Why a skill and a terminal viewer
+
+[Codex skills](https://developers.openai.com/codex/skills), [Claude Code skills](https://code.claude.com/docs/en/skills), and [Grok Build terminal skills](https://docs.grok.com/build/features/skills-plugins-marketplaces) all support personal SKILL.md files. One skill keeps generation in the existing conversation and leaves permissions with the client. A separate Ghostty process owns the keyboard. Nothing tries to inject keys into a running agent or read a chat database.
+
+| Client | Personal skill installed by Lore | Example in a fresh agent session |
+| --- | --- | --- |
+| Codex | `~/.agents/skills/lore/SKILL.md` | `$lore trace a checkout from button to receipt` |
+| Claude Code | `~/.claude/skills/lore/SKILL.md` | `/lore teach me the last commit` |
+| Grok Build | `~/.grok/skills/lore/SKILL.md` | `/lore walk me through PR 42` |
+
+Run `lore setup codex`, `lore setup claude`, or `lore setup grok`. Plain `lore setup` installs all three. Each installation copies one file, preserves differing instructions and leaves client settings untouched. To uninstall, remove the installed Lore SKILL.md. To update, review or move aside a different existing copy before rerunning setup.
+
+The learning loop draws on [the IES practice guide on organizing instruction](https://ies.ed.gov/ncee/WWC/PracticeGuide/1). Its recommendations include worked examples, connecting concrete and abstract representations, pairing graphics with words and practicing retrieval. Lore asks the agent to walk through a concrete input, change one condition and ask for a prediction. Wrong answers travel with a follow-up so the teacher can explain the specific misconception. Use B to revisit the original prediction after a detour.
+
+## What runs
+
+1. The skill runs `lore brief --agent codex --last --question "Why was this necessary?"` or an equivalent command. Lore issues a request ID and returns a visual contract plus numbered source excerpts. A second brief replaces the pending request for that checkout.
+2. The agent runs `lore publish REQUEST_ID` with its JSON on stdin. Lore validates the shape, lengths, quiz index, visual parameters and per-slide references. A change lesson needs at least one edited line per chapter. These checks verify locations. Judge the explanation against its sources with A, especially when the sample is small.
+3. Publication replaces local history atomically. An open viewer watches for new lessons. Otherwise Lore tries Ghostty on macOS or graphical Linux. Use `lore open` in a second pane if launching is blocked, over SSH or when using another terminal. Set `LORE_NO_OPEN=1` or publish with `--no-open` for a manual launch.
+4. In the agent chat, ask “Lore, explain that slide like I'm new to this.” The skill uses `--follow` to include the last viewed slide, selected answer, earlier captions and up to six questions on this path. To explore another area, ask for a new scope.
+
+## Asking directly from Ghostty
+
+`lore ask` and submitting a question in the viewer use a fresh invocation of [codex exec](https://developers.openai.com/codex/noninteractive), [claude -p](https://code.claude.com/docs/en/headless), or [grok -p](https://docs.grok.com/build/cli/headless-scripting). Lore supplies the relevant lesson context. The rest of the original agent conversation stays in that client. Use a current signed-in CLI on PATH. The first direct question needs `--agent`. Future direct questions default to the last teacher for that checkout. Set `--agent` to switch. Inside the viewer a question goes to the slide's teacher.
+
+The CLI runs in a fresh temporary directory. Codex uses an ephemeral read-only sandbox. Claude gets no built-in tools and strict MCP configuration. Grok gets Read for a temporary lesson file. The temporary directory is removed after completion. Local client settings, hooks, provider retention and billing can still apply. Each submission can use a second turn to correct invalid lesson data. Each invocation has a three-minute timeout. Escape cancels a pending viewer request. Ctrl-R recalls your previous question in the editor. Ctrl-U clears the draft.
+
+If Claude reports that its model is unavailable, update the client or choose a supported model with [ANTHROPIC_MODEL](https://code.claude.com/docs/en/model-config). On older clients that lack skills or headless flags, update before using Lore. For Grok, check `grok inspect` for the skill. For a client without permission to write local state or launch Ghostty, approve only the requested Lore command if appropriate or use the CLI in your own terminal.
+
+## Scope and privacy
+
+- Project and root-relative path use the current checkout. A Git checkout includes tracked and non-ignored untracked files. A plain directory uses the local scanner. `--changes` reads the net working tree against HEAD plus non-ignored new files. An edit staged and then reversed in the working tree has no net change.
+- `--last` compares HEAD with its first parent, or reads a project's first commit as additions. `--base origin/main` compares the merge base with HEAD. `--pr current` and `--pr 42` use authenticated GitHub CLI metadata, fetch missing commits from origin by object ID if necessary and compare the merge base with the PR head. The active branch and index stay put. Shallow checkouts may need more history. Use `--path` with a diff to study a subset.
+- Direct teaching samples relevant source neighborhoods. It searches at most 180 candidate files and excerpts up to 24, favoring query terms and entry points. It skips binary data, common generated files, credential filenames and some secret-like lines. Filters are incomplete. Use trusted checkouts and agents authorized to receive their contents. The native skill can inspect additional files through its client. Never treat a path filter as a security boundary.
+- The latest 24 lesson turns, cursor and pending request metadata are stored under `~/.lore/study` per checkout. Set the same absolute `LORE_HOME` for the viewer and agent to relocate storage. Local history contains questions, generated explanations, paths, line numbers and hashes. Source excerpts are omitted from the history, though model text can quote them. Close the viewer and run `lore forget` to clear one checkout. Agent-managed logs and sessions have separate retention rules.
+- Committed lessons keep the cited revisions. Working-tree lessons are checked against sampled lines at publication and can go stale afterward. Ask for a new lesson after further edits.

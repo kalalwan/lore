@@ -1,5 +1,52 @@
 # Lore
 
+**Ask your coding agent to teach you the change you just shipped.** Lore opens a silent, animated lesson in Ghostty. Step through an example, make a prediction, then ask about the exact step where you lost the thread.
+
+![A Codex lesson about a scoreboard that stayed frozen after a Zustand store update](docs/images/scoreboard.png)
+
+## Install
+
+Use Node.js 20+, Git, [Ghostty](https://ghostty.org/) and a signed-in coding CLI. With access to this repository, run the following once.
+
+```sh
+gh repo clone kalalwan/lore lore-studio -- --branch feat/terminal-slides
+cd lore-studio
+./install.sh
+lore setup
+```
+
+Already in this checkout? Start with `./install.sh`. To install one skill, use `lore setup codex`, `lore setup claude` or `lore setup grok`. Restart your coding agent in the project you want to study.
+
+| In your agent | Try |
+| --- | --- |
+| Codex | `$lore explain my last commit using one example that failed before` |
+| Claude Code | `/lore teach me how a song gets from upload to my headphones` |
+| Grok Build | `/lore walk me through PR 42. What could I break?` |
+
+Ask “Lore, back up. What’s a subscription? Show me without code.” The same agent can publish another explanation while the viewer is open. If a window doesn't appear, run `lore open` in another terminal in the same checkout.
+
+## From the terminal
+
+Run `lore` to start or resume. Use `lore start` for the scope picker. You can also ask directly.
+
+```sh
+lore ask --agent codex "How does this project work from end to end?"
+lore ask --path src/player "Why does seeking sometimes skip a beat?"
+lore ask --changes "What assumption did I just change?"
+lore ask --last "Show me an input that behaves differently now"
+lore ask --pr 42 "Which part of this would surprise a reviewer?"
+lore ask --base origin/main "Which edge case should I test?"
+lore ask --follow "Explain that with a picture and smaller numbers"
+```
+
+Inside a lesson, press **/** to ask, **Tab** to change scope, or **1–3** in an empty question box for a suggested question. Press **S** for simpler language, **F** for first principles or **E** for an edge case. Review the question and press Enter to send. **B** returns to the slide you left, **M** lists chapters and **A** shows cited source locations. **[** and **]** hide and reveal steps.
+
+![A worked example created by Codex from a change to an audio crossfade](docs/images/coach.png)
+
+**Privacy and cost** — The native skill stays in your current conversation. The question box and `lore ask` use a fresh turn with the selected CLI, scoped source samples and relevant lesson history. Your client may send code to its provider and charge for usage. Check your work policy. Lore needs no separate API key. Run `lore forget` to clear the local lesson history for this checkout. Read [how scopes, storage and agent permissions work](docs/agent-workflow.md).
+
+## Offline experiments
+
 **How do you make the skyline grow while the subject stays the same size?** Move the camera, change the zoom, then combine them. Try it with the arrow keys in Ghostty.
 
 ![Lore terminal layout showing the dolly zoom experiment](docs/images/terminal.png)
@@ -40,7 +87,7 @@ Lore models the relevant math locally. You can run all 13 example lessons offlin
 
 Ghostty and Kitty use [inline images](https://sw.kovidgoyal.net/kitty/graphics-protocol/). For another compatible terminal, try `lore demo --graphics`. Other terminals and multiplexers start in text mode. `--text` forces this mode and `--still` skips the motion. Piping output prints an outline. Use a window around 100 columns by 32 rows for a roomy layout.
 
-## Make lessons about your own project
+## Optional file-based lesson authoring
 
 In the terminal menu, choose **Design lessons with a coding agent**. Or pick one of these commands. Change the path and the question to suit your project.
 
@@ -57,7 +104,7 @@ You can also work in an existing agent chat. Run the first command, paste the pr
 lore direct --focus "What survives a failed save?"
 lore direct --check .lore/draft.json
 lore direct --import .lore/draft.json
-lore
+lore slides
 ```
 
 The last command reopens the slides. Use `node /path/to/lore/bin/lore.js` in place of `lore` until you link the CLI. The direct workflow needs no separate model key in Lore. [See how the handoff works](docs/DIRECTING.md) and [what we learned from seven projects](docs/TEACHING-EVAL.md).

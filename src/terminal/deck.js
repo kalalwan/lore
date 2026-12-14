@@ -68,6 +68,14 @@ export function makeDeck(root,{demo=false,lesson}={}) {
 }
 
 export function agentBrief(unit,slide) {
+  if(unit.turn){
+    const {question,scope}=unit.turn;
+    const refs=[...new Set(slide.sources.map(s=>{
+      const rev=(s.side==='before'?scope.from:scope.to)?.slice(0,10);
+      return [s.side,rev,s.file+':'+s.line,s.changed?'(changed)':''].filter(Boolean).join(' ');
+    }))];
+    return [question,slide.title,slide.caption,'',...refs,'','Trace this example in the cited revision. What input would break my prediction?'].join('\n');
+  }
   if(unit.sources)return [unit.brief,...unit.sources,'Check the linked implementation and explain the result before editing.'].join('\n\n');
   if(unit.lesson)return agentRequest(unit.lesson,slide.caseIndex||0);
   const refs=[...new Set(unit.slides.flatMap(s=>s.scene?.source?[s.scene.source.file+':'+(s.scene.source.focus||s.scene.source.start)]:[]))];
@@ -77,6 +85,14 @@ export function agentBrief(unit,slide) {
 
 export function reader(deck){
   const state={unit:deck.start,index:0,panel:null,cursor:deck.start,offset:0,values:new Map(),answers:new Map(),notice:''};
+  function restore(pos){
+    const i=deck.lessons.findIndex(u=>u.id===pos?.id);
+    if(i<0||!deck.lessons[i].slides[pos.index])return;
+    jump(i,pos.index);
+    const s=deck.lessons[i].slides[pos.index];
+    if(pos.picked!=null&&s.quiz)state.answers.set(s,pos.picked);
+  }
+  restore(deck.cursor);
   const current=()=>{
     const unit=deck.lessons[state.unit], slide=unit.slides[state.index];
     const picked=state.answers.get(slide);
@@ -114,6 +130,20 @@ export function reader(deck){
       if(k==='enter')state.panel=null;
       return;
     }
+    if(deck.live){
+      if(k==='b'){
+        if(unit.turn.parent)restore(unit.turn.parent);
+        else if(state.unit>0)jump(state.unit-1);
+        return;
+      }
+      if(['/', 's','f','e'].includes(k))return 'ask';
+      if(slide.type==='model'&&['[',']'].includes(k)){
+        const n=slide.labels.length;
+        const prior=state.values.get(slide)??(k===']'?0:n);
+        state.values.set(slide,Math.max(1,Math.min(n,prior+(k==='['?-1:1))));
+        return 'adjust';
+      }
+    }
     if(k==='d')jump(deck.lessons.findIndex(l=>l.id==='vertigo'));
     if(k==='down'||k==='j')jump(state.unit+1);
     if(k==='up'||k==='k')jump(state.unit-1);
@@ -136,5 +166,5 @@ export function reader(deck){
       else {state.panel='m';state.cursor=0;}
     }
   }
-  return {deck,state,current,key};
+  return {deck,state,current,key,restore};
 }

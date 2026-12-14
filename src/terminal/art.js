@@ -213,13 +213,124 @@ function quizArt(c,slide,picked,p){
   });
 }
 
+// A common stage keeps labels stable as the selected path lights up.
+// The model supplies data only. All timing and canvas operations live here.
+function modelArt(c,s,t,step){
+  const {visual,labels,values,pick}=s,n=labels.length;
+  const palette=[cyan,mint,gold,lilac,rose];
+  const p=ease(clamp(t)),count=step??n;
+  const lit=i=>i<count;
+  const phase=i=>ease(clamp(t*(n*.67+1)-i*.67));
+  const tone=i=>lit(i)?palette[i]:quiet;
+  stars(c);
+  glow(c,640,300,520,'#35518033');
+  title(c,s.title);
+  const trace=(points,color,progress)=>{
+    line(c,points,'#31415e',4);
+    const end=(points.length-1)*progress;
+    const partial=points.slice(0,Math.floor(end)+1);
+    const a=partial.at(-1),b=points[partial.length]||a;
+    const tip=a.map((v,i)=>v+(b[i]-v)*(end%1));
+    line(c,[...partial,tip],color,4);
+    if(progress>0){
+      glow(c,...tip,42,color+'88');circle(c,...tip,7,white);
+    }
+  };
+  function diamond(x,y,r,color){
+    glow(c,x,y,r*2.6,color+'55');
+    for(let i=0;i<3;i++){
+      const dy=y+i*10;
+      line(c,[[x-r,dy],[x,dy+r*.5],[x+r,dy],[x,dy-r*.5],[x-r,dy]],color,2,i?'#101930':color+'77');
+    }
+    circle(c,x,y+18,5,color);
+  }
+  if(visual==='route'){
+    const gap=1120/n,x=i=>640+(i-(n-1)/2)*gap;
+    for(let i=1;i<n;i++){
+      const pts=Array.from({length:65},(_,j)=>[x(i-1)+gap*j/64,330-42*Math.sin(Math.PI*j/64)]);
+      trace(pts,tone(i),lit(i)?phase(i):0);
+    }
+    labels.forEach((l,i)=>{
+      const k=lit(i)?phase(i):0,color=tone(i);
+      label(c,String(i+1).padStart(2,'0'),x(i),177,23,color,90,'Geist Mono');
+      label(c,l,x(i),229,33,white,gap-12);
+      diamond(x(i),329-12*k,32+22*k,color);
+      box(c,x(i)-gap*.46,430,gap*.92,92,16,'#101e32',color+'88');
+      label(c,lit(i)?values[i]:'?',x(i),488,36,color,gap*.84);
+    });
+  }else if(visual==='fork'){
+    for(let i=1;i<=2;i++){
+      const active=i===pick,dy=i===1?-125:125;
+      const points=Array.from({length:81},(_,j)=>[442+j*3.9,350+dy*ease(j/80)]);
+      trace(points,palette[i],active&&lit(i)?p:0);
+      const color=active&&lit(i)?palette[i]:quiet;
+      box(c,754,350+dy-86,468,172,24,'#101d30',color);
+      label(c,labels[i],988,350+dy-16,31,white,431);
+      label(c,lit(i)?values[i]:'?',988,350+dy+44,39,color,423);
+    }
+    glow(c,240,350,240,cyan+'26');
+    diamond(245,245,55,cyan);
+    label(c,labels[0],245,357,34,white,380);
+    label(c,values[0],245,419,42,cyan,394);
+  }else if(visual==='tiles'){
+    const size=Math.ceil(Math.sqrt(Math.max(1,...values))),a=270/size;
+    for(let i=0;i<2;i++){
+      const x=345+i*590,color=tone(i);
+      label(c,labels[i],x,168,32,white,510);
+      const points=Array.from({length:size*size},(_,j)=>[j%size,Math.floor(j/size)]);
+      // Fill a square from the corner, so a quarter has half the side length.
+      points.sort(([u,v],[r,s])=>Math.max(u,v)-Math.max(r,s));
+      points.forEach(([u,v],j)=>{
+        const on=lit(i)&&j<values[i]*phase(i);
+        box(c,x-135+u*a,217+v*a,a*.9,a*.9,a*.12,on?color:'#20334a');
+      });
+      label(c,lit(i)?values[i]:'?',x,555,43,color,450,'Geist Mono');
+    }
+  }else if(visual==='compare'){
+    for(let i=0;i<2;i++){
+      const x=345+i*590,color=i?mint:lilac,k=lit(i)?phase(i):0;
+      box(c,x-271,143,542,402,30,'#101a30',color+'66');
+      glow(c,x,323,190,color+'22');
+      label(c,labels[i],x,223,35,white,498);
+      for(let j=0;j<3;j++){
+        c.beginPath();c.ellipse(x,330,99,35,j*Math.PI/3+p*.75,0,Math.PI*2);
+        c.strokeStyle=color+'77';c.lineWidth=1.8;c.stroke();
+        const theta=j*Math.PI/3+p*.75;
+        const u=99*Math.cos(k*5+j),v=35*Math.sin(k*5+j);
+        circle(c,x+u*Math.cos(theta)-v*Math.sin(theta),330+u*Math.sin(theta)+v*Math.cos(theta),6,color);
+      }
+      diamond(x,317,32,color);
+      label(c,lit(i)?values[i]:'?',x,479,45,color,491);
+    }
+  }else if(visual==='bars'){
+    const high=Math.max(...values)||1,h=410/n;
+    for(let i=0;i<n;i++){
+      const y=137+(i+.5)*h,color=tone(i),k=lit(i)?phase(i):0;
+      label(c,labels[i],77,y-15,31,white,900,'Geist','left');
+      meter(c,78,y+12,937,values[i]/high*k,color);
+      label(c,lit(i)?values[i]:'?',1125,y+18,43,color,160,'Geist Mono');
+    }
+  }else{
+    const h=455/n;
+    for(let i=0;i<n;i++){
+      const color=tone(i),y=136+h*i,x=117+41*(1-phase(i));
+      box(c,x,y,1040,h-13,18,'#101f35',color+'80');
+      label(c,String(i+1).padStart(2,'0'),x+64,y+h/2+3,27,color,86,'Geist Mono');
+      label(c,labels[i],x+130,y+h/2+5,32,white,397,'Geist','left');
+      label(c,lit(i)?values[i]:'?',x+997,y+h/2+5,33,color,439,'Geist','right');
+    }
+  }
+  if(step!=null)label(c,'Reveal   '+count+' / '+n,640,605,21,quiet,330,'Geist Mono');
+}
+
 export function painter(deck){
   const canvas=createCanvas(1280,640),c=canvas.getContext('2d');
   let prior,film,frame,source;
   return ({unit,slide,picked,value},progress)=>{
     const p=ease(clamp(progress));
     c.resetTransform();c.fillStyle=night;c.fillRect(0,0,1280,640);
-    if(slide.type==='effect'){
+    if(slide.type==='model')modelArt(c,slide,progress,value);
+    else if(slide.type==='effect'){
       const t=slide.from+(value-slide.from)*p;
       title(c,slide.title);
       if(unit.id==='vertigo')cameraArt(c,slide,t);
