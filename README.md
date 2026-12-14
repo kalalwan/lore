@@ -1,20 +1,93 @@
 # Lore
 
-**A café has room to remember two designs. It prepares a menu, a receipt, another menu and a gift card. What just got thrown away?** Play the experiment, then change the third order. That single choice changes which design Jinja has to prepare again.
+**Ask your coding agent to teach you the change you just shipped.** Lore opens a silent, animated lesson in Ghostty. Step through an example, make a prediction, then ask about the exact step where you lost the thread.
 
-![Jinja's two-space shelf in Lore's Field Guide](docs/images/field-guide.png)
+![A Codex lesson about a scoreboard that stayed frozen after a Zustand store update](docs/images/scoreboard.png)
 
-## Watch ten short lessons
+## Install
 
-Run this from a checkout with Node.js 20 or newer. Open the resulting **Field Guide.html** in a browser. It works offline with captions.
+Use Node.js 20+, Git, [Ghostty](https://ghostty.org/) and a signed-in coding CLI. With access to this repository, run the following once.
 
 ```sh
-npm run showcase
+gh repo clone kalalwan/lore lore-studio -- --branch feat/terminal-slides
+cd lore-studio
+./install.sh
+lore setup
 ```
 
-Start with **Jinja 2** and open **Make your own sequence**. Then try the florist’s blank gift note in Requests, a sold-out theater in Flask or the mystery printer in npm. Each film ends with a comparison. The quiz puts the same idea in a new situation. **Ask an agent** turns the lesson into a change request with a behavior to preserve and source locations to check.
+Already in this checkout? Start with `./install.sh`. To install one skill, use `lore setup codex`, `lore setup claude` or `lore setup grok`. Restart your coding agent in the project you want to study.
 
-## Make lessons about your own project
+| In your agent | Try |
+| --- | --- |
+| Codex | `$lore explain my last commit using one example that failed before` |
+| Claude Code | `/lore teach me how a song gets from upload to my headphones` |
+| Grok Build | `/lore walk me through PR 42. What could I break?` |
+
+Ask “Lore, back up. What’s a subscription? Show me without code.” The same agent can publish another explanation while the viewer is open. If a window doesn't appear, run `lore open` in another terminal in the same checkout.
+
+## From the terminal
+
+Run `lore` to start or resume. Use `lore start` for the scope picker. You can also ask directly.
+
+```sh
+lore ask --agent codex "How does this project work from end to end?"
+lore ask --path src/player "Why does seeking sometimes skip a beat?"
+lore ask --changes "What assumption did I just change?"
+lore ask --last "Show me an input that behaves differently now"
+lore ask --pr 42 "Which part of this would surprise a reviewer?"
+lore ask --base origin/main "Which edge case should I test?"
+lore ask --follow "Explain that with a picture and smaller numbers"
+```
+
+Inside a lesson, press **/** to ask, **Tab** to change scope, or **1–3** in an empty question box for a suggested question. Press **S** for simpler language, **F** for first principles or **E** for an edge case. Review the question and press Enter to send. **B** returns to the slide you left, **M** lists chapters and **A** shows cited source locations. **[** and **]** hide and reveal steps.
+
+![A worked example created by Codex from a change to an audio crossfade](docs/images/coach.png)
+
+**Privacy and cost** — The native skill stays in your current conversation. The question box and `lore ask` use a fresh turn with the selected CLI, scoped source samples and relevant lesson history. Your client may send code to its provider and charge for usage. Check your work policy. Lore needs no separate API key. Run `lore forget` to clear the local lesson history for this checkout. Read [how scopes, storage and agent permissions work](docs/agent-workflow.md).
+
+## Offline experiments
+
+**How do you make the skyline grow while the subject stays the same size?** Move the camera, change the zoom, then combine them. Try it with the arrow keys in Ghostty.
+
+![Lore terminal layout showing the dolly zoom experiment](docs/images/terminal.png)
+
+## Try it
+
+Use Node.js 20 or newer and open this checkout in [Ghostty](https://ghostty.org/).
+
+```sh
+npm ci
+node bin/lore.js demo
+```
+
+To use `lore` from any project, run `./install.sh` once. Then run `lore` inside a checkout to study it, or `lore start` for a menu. The slides are silent. Each animation settles on a picture with a caption and waits for you. You can replay, change a value or walk away without missing anything.
+
+| Keys | Action |
+| --- | --- |
+| ← / → or Space | Step back or forward. Space advances. |
+| ↑ / ↓ or M | Switch lessons or browse the menu. |
+| R | Replay the current slide. |
+| [ / ] or − / + | Adjust the camera, color cutoff or crossfade. |
+| 1–9 | Answer a quiz. Try again after reading the explanation. |
+| T | Read the full transcript. |
+| A then C | Inspect the evidence and copy a request for your coding agent. |
+| D | Jump to the cinema experiments from a project. |
+| G | Switch graphics and text. |
+| ? / Esc / Q | Show keys, close a panel or quit. |
+
+### Three experiments to start with
+
+- **`lore demo --lesson vertigo`** uses the perspective camera in [Three.js](https://github.com/mrdoob/three.js/blob/61de141e9c36721b1a339eb497f3b9f6a9d68bdb/src/cameras/PerspectiveCamera.js#L353-L377). Watch a diamond stay still while the background grows.
+- **`lore demo --lesson key`** uses [FFmpeg’s color comparison](https://github.com/FFmpeg/FFmpeg/blob/46e252448690d1b497dbf80b11c8230e2c20a63f/libavfilter/vf_colorkey.c#L46-L61). Remove a green backdrop without losing the spaceship window. At the left endpoint you see the original footage before filtering.
+- **`lore demo --lesson mix`** uses [FFmpeg’s crossfade](https://github.com/FFmpeg/FFmpeg/blob/46e252448690d1b497dbf80b11c8230e2c20a63f/libavfilter/af_afade.c#L506-L513). See why two tracks at half strength produce a dip in average power. The curves approximate a long fade between equally strong, unrelated signals.
+
+Lore models the relevant math locally. You can run all 13 example lessons offline after installation. The other ten follow real behaviors in Jinja, Requests, Flask, npm, nvm, Homebrew and Ziglings.
+
+### Terminal support
+
+Ghostty and Kitty use [inline images](https://sw.kovidgoyal.net/kitty/graphics-protocol/). For another compatible terminal, try `lore demo --graphics`. Other terminals and multiplexers start in text mode. `--text` forces this mode and `--still` skips the motion. Piping output prints an outline. Use a window around 100 columns by 32 rows for a roomy layout.
+
+## Optional file-based lesson authoring
 
 In the terminal menu, choose **Design lessons with a coding agent**. Or pick one of these commands. Change the path and the question to suit your project.
 
@@ -23,20 +96,20 @@ node bin/lore.js direct --dir /path/to/project --agent codex --focus "What happe
 node bin/lore.js direct --dir /path/to/project --agent claude --focus "Why can two people see different prices?"
 ```
 
-Lore opens the selected interactive CLI in the project. Check the account, billing settings and permissions in that client. Your agent can read project data and may send it to its provider. When it has written the draft, exit the client. Lore checks the plan against scanned source, saves it in `.lore/lessons.json` and opens the visual lab. Add `--no-voice` to use captions without downloading a narrator.
+Lore opens the selected interactive CLI in the project. Check the account, billing settings and permissions in that client. Your agent can read project data and may send it to its provider. When it has written the draft, exit the client. Lore checks the plan against scanned source, saves it in `.lore/lessons.json` and opens the self-paced terminal slides. No voice download is needed.
 
 You can also work in an existing agent chat. Run the first command, paste the printed request into your chat, then run the remaining commands once the agent saves its draft.
 
 ```sh
 lore direct --focus "What survives a failed save?"
 lore direct --check .lore/draft.json
-lore direct --import .lore/draft.json --no-voice
-lore build --no-model --no-voice
+lore direct --import .lore/draft.json
+lore slides
 ```
 
-The last command includes the approved lessons in the full course alongside the automatic ones. Use `node /path/to/lore/bin/lore.js` in place of `lore` until you link the CLI. The direct workflow needs no separate model key in Lore. [See how the handoff works](docs/DIRECTING.md) and [what we learned from seven projects](docs/TEACHING-EVAL.md).
+The last command reopens the slides. Use `node /path/to/lore/bin/lore.js` in place of `lore` until you link the CLI. The direct workflow needs no separate model key in Lore. [See how the handoff works](docs/DIRECTING.md) and [what we learned from seven projects](docs/TEACHING-EVAL.md).
 
-## Try this checkout
+## Optional browser tools
 
 With Node.js 20 or newer, run these commands from this folder.
 
@@ -44,7 +117,7 @@ With Node.js 20 or newer, run these commands from this folder.
 node bin/lore.js studio                              # interactive films
 node bin/lore.js studio --dir /path/to/project       # include a project map
 node bin/lore.js studio --experiment docs/lemonade.json
-node bin/lore.js --dir /path/to/project              # guided terminal menu
+node bin/lore.js start --web --dir /path/to/project  # browser course setup
 ```
 
 In the visual lab, play a short film, change one variable and run the experiment. Try a delay of 2.5 seconds, then 3.5. Explore a growing line or see what happens when two names share one box. **Ask an agent** drafts a request based on your choices. You decide what to send.
@@ -57,7 +130,7 @@ With a project, **The ripple effect** starts with a price change at a lemonade s
 
 ## Build a course
 
-Choose **Build a course** in the terminal. Review the proposed lessons, describe any changes in plain language and press Enter on an empty line to approve. To link the `lore` command on your machine, run `./install.sh` from this checkout. Substitute `node bin/lore.js` to run the commands below from this checkout.
+Run `lore start --web` and choose **Build a course**. Review the proposed lessons, describe any changes in plain language and press Enter on an empty line to approve. To link the `lore` command on your machine, run `./install.sh` from this checkout. Substitute `node bin/lore.js` to run the commands below from this checkout.
 
 ## Share it with your team
 
@@ -84,7 +157,9 @@ Lore matches possible calls using symbols and resolved imports. The scanner read
 
 | Command | What it does |
 |---|---|
-| `lore` | Guided flow. Run it again in the same repo to open, update or rebuild the course. |
+| `lore` | Study the current repository in your terminal. |
+| `lore demo` | Browse the example decks. |
+| `lore slides --dir path` | Study another local repository. |
 | `lore studio` | Create an offline visual lab. Add `--dir` for project examples and `--experiment` for a comparison report. |
 | `lore plan` | Review the curriculum: skip, add, rename and reorder lessons; set audience, focus and tone. |
 | `lore build [--full]` | Build without questions. `--full` starts from scratch. |
@@ -112,7 +187,7 @@ Recordings are cached by script and narrator. For course-specific pronunciations
 ## Connect a model (optional)
 
 Without a model, lore writes narration from the code itself: names, doc comments, imports and call
-sites, plus its written teaching notes. It's accurate but plain. With a model, lore rewrites each
+sites, plus its written teaching notes. Check inferred behavior against the implementation. With a model, lore rewrites each
 scene's narration, adds quiz questions, invents machines for mechanisms it
 doesn't know yet, and Ask the code answers in sentences with citations. Anything a model writes is
 checked before it is used.

@@ -1,7 +1,6 @@
 # Third-party material
 
-lore has no runtime npm dependencies. It ships the fonts below, and it can download a voice model when
-you ask for the studio voice.
+Lore uses [@napi-rs/canvas](https://github.com/Brooooooklyn/canvas) (MIT) to draw frames locally in terminal mode. It includes the fonts below. The browser studio can also download a voice model.
 
 ## Bundled
 
