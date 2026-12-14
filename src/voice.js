@@ -29,11 +29,14 @@ const ONNX_FILES = {
   'kokoro-v1.0.onnx': 'https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0/kokoro-v1.0.onnx',
   'voices-v1.0.bin': 'https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0/voices-v1.0.bin',
 };
-const PY = process.platform === 'win32' ? 'python' : 'python3';
+const systemPython = process.platform === 'win32' ? 'python' : 'python3';
+const venv=join(KOKORO_DIR,'venv');
+const localPython=join(venv,process.platform==='win32'?'Scripts/python.exe':'bin/python');
+const python=()=>existsSync(localPython)?localPython:systemPython;
 let onnxOk = null;
 function kokoroOnnxReady() {
   if (onnxOk !== null) return onnxOk;
-  onnxOk = Object.keys(ONNX_FILES).every((f) => existsSync(join(KOKORO_ONNX_DIR, f))) && spawnSync(PY, ['-c', 'import kokoro_onnx, soundfile'], { stdio: 'ignore' }).status === 0;
+  onnxOk = Object.keys(ONNX_FILES).every((f) => existsSync(join(KOKORO_ONNX_DIR, f))) && spawnSync(python(), ['-c', 'import kokoro_onnx, soundfile'], { stdio: 'ignore' }).status === 0;
   return onnxOk;
 }
 function kokoroJsInstalled() { return existsSync(join(KOKORO_DIR, 'node_modules', 'kokoro-js', 'dist', 'kokoro.js')); }
@@ -57,10 +60,21 @@ async function download(url, dest) {
 export async function installKokoro(onLine = () => {}) {
   try {
     mkdirSync(KOKORO_ONNX_DIR, { recursive: true });
-    if (spawnSync(PY, ['-c', 'import kokoro_onnx, soundfile'], { stdio: 'ignore' }).status !== 0) {
+    if (spawnSync(python(), ['-c', 'import kokoro_onnx, soundfile'], { stdio: 'ignore' }).status !== 0) {
       onLine('installing kokoro-onnx');
-      const r = spawnSync(PY, ['-m', 'pip', 'install', '--user', '--quiet', 'kokoro-onnx', 'soundfile'], { stdio: 'ignore' });
-      if (r.status !== 0) spawnSync(PY, ['-m', 'pip', 'install', '--user', '--quiet', '--break-system-packages', 'kokoro-onnx', 'soundfile'], { stdio: 'ignore' });
+      // Leave the user's Python installation alone. Prefer the existing Lore
+      // environment, including environments installed with uv.
+      const run=(bin,args)=>spawnSync(bin,args,{stdio:'ignore'}).status===0;
+      const uv=has('uv');
+      if (!existsSync(localPython)) {
+        const created=(uv && run('uv',['venv','--python','3.13',venv])) ||
+          run(systemPython,['-m','venv',venv]);
+        if (!created) throw Error('Could not create the local Python environment');
+      }
+      const packages=['kokoro-onnx','soundfile'];
+      if (!(uv && run('uv',['pip','install','--python',localPython,...packages])) &&
+          !run(localPython,['-m','pip','install','--quiet',...packages]))
+        throw Error('Could not install the Python voice packages');
     }
     for (const [f, url] of Object.entries(ONNX_FILES)) if (!existsSync(join(KOKORO_ONNX_DIR, f))) { onLine(`downloading ${f}`); await download(url, join(KOKORO_ONNX_DIR, f)); }
     onnxOk = null;
@@ -86,7 +100,7 @@ export function installKokoroJs(onLine = () => {}) {
 // ───────────── pronunciation ─────────────
 // How code reads aloud. The TTS reads English well; it trips on identifiers, acronyms, file names,
 // HTTP codes and times. Bump PRONOUNCE_VERSION when this changes, so lines are recorded again.
-export const PRONOUNCE_VERSION = 2;
+export const PRONOUNCE_VERSION = 3;
 const LEXICON = [
   [/\bRegExp\b|\bregexp\b|\bregex\b|\bRegex\b/g, 'reg-ex'],
   [/\bJson\b/g, 'jay-son'],
@@ -94,6 +108,7 @@ const LEXICON = [
   [/\bJSX\b/g, 'J S X'], [/\bTSX\b/g, 'T S X'],
   [/\bOAuth\b/g, 'oh-auth'], [/\bJWT\b/g, 'J W T'], [/\bJWK\b/g, 'J W K'],
   [/\bSQL\b/g, 'sequel'], [/\bSQLite\b/gi, 'sequel-ite'], [/\bPostgres(QL)?\b/g, 'postgres'],
+  [/\bnvmrc\b/g, 'N V M R C'], [/\bnvm\b/g, 'N V M'],
   [/\bnpm\b/g, 'N P M'], [/\bnpx\b/g, 'N P X'], [/\bpnpm\b/g, 'P N P M'],
   [/\basync\b/g, 'a-sync'], [/\bstdin\b/g, 'standard in'], [/\bstdout\b/g, 'standard out'], [/\bstderr\b/g, 'standard error'],
   [/\bctx\b/g, 'context'], [/\breq\b/g, 'request'], [/\bres\b/g, 'response'], [/\benv\b/g, 'env'], [/\bargs\b/g, 'args'],
@@ -118,8 +133,9 @@ export function speakable(s) {
     .replace(/\bi\.e\.\s?/gi, 'that is ')
     // times on the episode card: 9:40 is "nine forty", 2:05 is "two oh five"
     .replace(/\b(1[0-2]|[1-9]):([0-5]\d)\b/g, (m, h, mm) => `${NUM[+h]}${+mm ? ` ${tens(+mm)}` : " o'clock"}`)
+    .replace(/\.nvmrc\b/g, 'dot nvmrc')
     // HTTP status codes read the way engineers say them
-    .replace(/\b([45])0([0-9])\b/g, (m, a, b) => `${NUM[+a]} oh ${NUM[+b]}`)
+    .replace(/\b([345])0([0-9])\b/g, (m, a, b) => `${NUM[+a]} oh ${NUM[+b]}`)
     .replace(/(?:[\w.-]+\/)+([\w.-]+\.[a-z]{1,5})\b/gi, '$1')
     .replace(/\b_{1,2}([a-z]\w*?)_{1,2}\b/gi, '$1')
     .replace(/\b([A-Za-z]\w*)\.(py|js|ts|tsx|jsx|go|rs|rb|java|kt|cs|cpp|c|h|php|swift|md|json|yaml|yml|toml|mjs|cjs|mts|ex|exs|sql)\b/g, (m, a, b) => `${a} dot ${({ py: 'pie', js: 'J S', ts: 'T S', tsx: 'T S X', jsx: 'J S X', go: 'go', rs: 'R S', rb: 'R B', md: 'markdown', yml: 'yammel', yaml: 'yammel', json: 'jay-son', mjs: 'M J S', cjs: 'C J S', mts: 'M T S', cs: 'C sharp', h: 'H', c: 'C', cpp: 'C P P', sql: 'sequel' })[b] || b}`)
@@ -236,7 +252,7 @@ export function voiceWorkers() {
 }
 const pool = [];
 function spawnWorker() {
-  const p = spawn(PY, ['-c', WORKER, join(KOKORO_ONNX_DIR, 'kokoro-v1.0.onnx'), join(KOKORO_ONNX_DIR, 'voices-v1.0.bin')], { stdio: ['pipe', 'pipe', 'ignore'] });
+  const p = spawn(python(), ['-c', WORKER, join(KOKORO_ONNX_DIR, 'kokoro-v1.0.onnx'), join(KOKORO_ONNX_DIR, 'voices-v1.0.bin')], { stdio: ['pipe', 'pipe', 'ignore'] });
   let buf = '';
   const waiting = [];
   const w = { busy: 0, ask: (job) => new Promise((res) => { w.busy++; waiting.push((l) => { w.busy--; res(l); }); p.stdin.write(JSON.stringify(job) + '\n'); }), kill: () => p.kill() };

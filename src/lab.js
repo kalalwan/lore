@@ -14,12 +14,16 @@ export function laboratory(root, out, includeProject=false, experimentFile, voic
   if(experimentFile) comparison(experiment);
   const a=includeProject?analyze(root):null;
   const model=a?{...projectModel(a),impacts:impacts(a),directed:installedPlan(a)}:null;
-  if (voice) return recordBank(studioFilms(model,experiment),voice,onProgress)
+  return renderLab(out,model,experiment,voice,onProgress);
+}
+
+export function renderLab(out,model,experiment,voice,onProgress) {
+  if (voice && voice.engine!=='none') return recordBank(studioFilms(model,experiment),voice,onProgress)
     .then(bank=>saveLab(out,model,experiment,bank));
   return saveLab(out,model,experiment,[]);
 }
 
-export function saveLab(out,model,experiment=null,bank=[]) {
+function saveLab(out,model,experiment=null,bank=[]) {
   const web=fileURLToPath(new URL('../web/',import.meta.url));
   const read=name=>readFileSync(join(web,name));
   const imports={};

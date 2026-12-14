@@ -150,9 +150,12 @@ const message=msg=>$('#note').textContent=msg;
 const bank=voiceBank(window.LORE_VOICE);
 let audio,context,source,master,download,objectUrl,version=0;
 function voiceLabel(){
-  $('#voice').textContent=audio?'Voice':'+ Voice';
-  $('#voice').title=audio?'Toggle narration':'Attach a recording of this film';
-  $('#voice').setAttribute('aria-pressed',Boolean(audio&&narrate));
+  const button=$('#voice');
+  $('#caption-state').hidden=!!audio;
+  button.textContent=audio?(narrate?'Voice on':'Voice off'):'+ Audio';
+  button.title=audio?(narrate?'Mute narration':'Unmute narration'):'Captions only. Attach your own recording.';
+  if(audio)button.setAttribute('aria-pressed',String(narrate));
+  else button.removeAttribute('aria-pressed');
 }
 function setAudio(blob){
   audio?.pause();
@@ -271,7 +274,7 @@ function show(scene,autoplay=false,custom=false,prepared=null){
     if(course&&!custom)fromCourse(scene,version).catch(e=>message(e.message));
   }
   $('h1').textContent=spec.title;
-  $('.eyebrow').textContent=custom?'YOUR FILM':active.label.toUpperCase();
+  $('#film-label').textContent=custom?'YOUR FILM':active.label.toUpperCase();
   $('#lesson p').textContent=custom?'An animation from the scene editor.':active.intro;
   $('#seek').max=spec.duration;
   $('#json').value=JSON.stringify(scene,null,2);

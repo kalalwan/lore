@@ -10,12 +10,14 @@ import { comparison, ripple, systemFilm } from '../web/models.js';
 // All slider positions share the same small vocabulary. Record a distinct take
 // when the outcome changes. Repeated lines are shared by all the films.
 export function studioFilms(model, report) {
+  const directed=(model?.directed?.lessons || []).map(l=>directedFilm(l));
+  if(model?.collection) return directed;
   const films=[likes(), likes({initial:0}), timing({initial:40,delay:0}),
     timing({initial:40,delay:4}), queue(), queue({arrival:2.2,service:.6}),
     queue({arrival:.6,service:2.3}), copies(), copies({shared:false})];
   if(report) films.unshift(comparison(report));
   if(model){
-    for(const l of model.directed?.lessons||[])films.push(directedFilm(l));
+    films.push(...directed);
     for(let i=0;i<Math.max(1,model.parts.length-1);i++) films.push(systemFilm(model,i));
     if(model.impacts.length) films.push(ripple(model.impacts[0]));
     for(const indirect of [true,false]){

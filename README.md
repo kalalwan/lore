@@ -6,11 +6,20 @@
 
 ## Watch ten short lessons
 
-Run this from a checkout with Node.js 20 or newer. Open the resulting **Field Guide.html** in a browser. It works offline with captions.
+Run this from a checkout with Node.js 20 or newer. On first use, Lore downloads the Kokoro neural narrator (about 380 MB). It records the lessons on your computer and caches the takes. Open **Field Guide.html** in a browser and press play. The voice and captions work offline, including when you replay individual cases.
 
 ```sh
 npm run showcase
 ```
+
+Choose a new filename on subsequent runs. To select a voice or skip voice installation entirely, use one of these commands.
+
+```sh
+npm run showcase -- "British guide.html" --voice bf_emma
+npm run showcase -- "Silent guide.html" --no-voice
+```
+
+**Voice on** mutes the narrator when clicked. **Voice off** restores speech. A film marked **Captions only** has no embedded recording. **+ Audio** attaches a recording for that session.
 
 Start with **Jinja 2** and open **Make your own sequence**. Then try the florist’s blank gift note in Requests, a sold-out theater in Flask or the mystery printer in npm. Each film ends with a comparison. The quiz puts the same idea in a new situation. **Ask an agent** turns the lesson into a change request with a behavior to preserve and source locations to check.
 

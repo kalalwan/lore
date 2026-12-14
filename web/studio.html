@@ -87,10 +87,10 @@ textarea{margin:10px 0;background:#0d1118;border:1px solid #364254;font:14px/1.5
 <div class="film"><canvas width="1920" height="1080" aria-label="Animated explanation"></canvas>
 <div class="controls"><button id="play" aria-label="Play">▶</button><span class="time"></span><input aria-label="Seek" type="range" min="0" step=".01" id="seek">
 <button id="speed" aria-label="Playback speed">1×</button>
-<button id="voice" aria-pressed="false" title="Attach a recording">+ Voice</button><input id="voice-file" type="file" accept="audio/*" hidden>
+<button id="voice" aria-pressed="false" title="Attach a recording">+ Audio</button><input id="voice-file" type="file" accept="audio/*" hidden>
 <button id="cc" aria-pressed="true" title="Captions">CC</button>
 <button id="full" aria-label="Full screen">⛶</button></div></div>
-<div id="lesson"><div class="eyebrow"></div><h1></h1><p></p></div>
+<div id="lesson"><div class="eyebrow"><span id="film-label"></span><span id="caption-state" hidden>  /  CAPTIONS ONLY</span></div><h1></h1><p></p></div>
 <div id="chapters"></div></section>
 <aside>
 <div class="tabs"><button data-tab="try" aria-pressed="true">Explore</button><button data-tab="agent">Ask an agent</button><button data-tab="create">Create</button></div>
