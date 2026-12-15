@@ -13,20 +13,20 @@ import (
 	"golang.org/x/image/font/opentype"
 )
 
-//go:embed assets/*.ttf
+//go:embed assets/mono.ttf assets/regular.ttf assets/medium.ttf
 var fonts embed.FS
 
 const (
 	width  = 1344.
 	height = 816.
-	ink    = "#111217"
-	panel  = "#1A1C23"
-	focus  = "#27272E"
-	rule   = "#34353B"
-	snow   = "#F6F1E7"
+	ink    = "#101214"
+	panel  = "#181B1E"
+	focus  = "#22262A"
+	rule   = "#303438"
+	snow   = "#F4F4F1"
 	ash    = "#ACAEB7"
 	faint  = "#858790"
-	fire   = "#FF8155"
+	fire   = "#FF916B"
 	honey  = "#FFCC7A"
 	sea    = "#7CD9C7"
 	sky    = "#8EBBFF"
@@ -44,7 +44,7 @@ type canvas struct {
 
 func newCanvas(m *Model) *canvas {
 	c := &canvas{gg.NewContext(width, height), m, map[string]font.Face{}, map[string]*opentype.Font{}}
-	for _, k := range []string{"serif", "mono", "regular", "medium"} {
+	for _, k := range []string{"mono", "regular", "medium"} {
 		b, _ := fonts.ReadFile("assets/" + k + ".ttf")
 		f, err := opentype.Parse(b)
 		if err != nil {
@@ -122,12 +122,14 @@ func (c *canvas) hit(x, y, w, h float64, key string) {
 	c.m.hits = append(c.m.hits, hit{x, y, w, h, key})
 }
 func (c *canvas) button(s, key string, x, y, w float64, active bool) {
-	bg, fg := focus, snow
+	bg, fg := "", ash
 	if active {
 		bg = fire
 		fg = ink
 	}
-	c.box(x, y, w, 43, 10, bg)
+	if active {
+		c.box(x, y, w, 43, 7, bg)
+	}
 	c.center(s, x+w/2, y+28, w-18, 18, "medium", fg)
 	c.hit(x, y, w, 43, key)
 }
@@ -156,7 +158,7 @@ func (c *canvas) header(agent string) {
 	c.label("/", 174, 42, 35, 23, "mono", faint)
 	name := c.m.name()
 	if c.m.branch != "" {
-		name += "     /     " + c.m.branch
+		name += "   /   " + c.m.branch
 	}
 	c.label(name, 204, 41, 866, 20, "medium", ash)
 	c.dot(1122, 34, 4, sea)
@@ -178,28 +180,26 @@ func (c *canvas) footer(items ...action) {
 		left, tail, _ := strings.Cut(v.label, " ")
 		c.face("mono", 16)
 		w := c.measure(left) + 18
-		c.box(x, 771, w, 28, 6, focus)
-		c.center(left, x+w/2, 791, w, 16, "mono", snow)
+
+		c.center(left, x+w/2, 791, w, 16, "mono", fire)
 		c.face("regular", 17)
 		text := c.measure(tail)
-		c.label(tail, x+w+9, 791, text+3, 17, "regular", ash)
+		c.label(tail, x+w+3, 791, text+3, 17, "regular", ash)
 		c.hit(x, 762, w+text+12, 48, v.key)
 		x += w + text + 40
 	}
 }
 
-// A bundle of phase-shifted paths shares a single turn, like the strands
-// of a cable. The home animation settles so an idle terminal consumes no frames.
+// A small, finite trace leaves the question as the focus of the page.
 func (c *canvas) ribbon(p float64) {
-	for j := 0; j < 42; j++ {
-		a := float64(j) / 41
-		c.SetRGBA(1, .36+.48*a, .22+.36*a, .40+.54*a)
-		c.SetLineWidth(1.45)
-		for i := 0; i <= 145; i++ {
-			t := float64(i) / 145
-			phi := t*math.Pi*2 + .64*a + (1-p)*1.45
-			x := 1018 + 205*math.Cos(phi) + 64*math.Sin(2*phi+a*1.3) + 34*(a-.5)
-			y := 213 + 75*math.Sin(2*phi+.8*a) + 32*math.Cos(3*phi-2*a) + 20*(a-.5) - .13*(x-1018)
+	for j := 0; j < 7; j++ {
+		a := float64(j) / 6
+		c.SetRGBA(1, .54+.28*a, .36+.16*a, .32+.53*a)
+		c.SetLineWidth(2)
+		for i := 0; i <= 144; i++ {
+			t := float64(i) / 144
+			x := 861 + 388*t
+			y := 227 + (74*math.Sin(2*math.Pi*t+1.6*a+1-p)+20*(a-.5))*math.Sin(math.Pi*t)
 			if i == 0 {
 				c.MoveTo(x, y)
 			} else {
@@ -211,8 +211,8 @@ func (c *canvas) ribbon(p float64) {
 }
 func (c *canvas) editor(x, y, w float64) {
 	m := c.m
-	c.box(x, y, w, 136, 18, panel)
-	c.border(x, y, w, 136, 18, "#6E493D")
+	c.box(x, y, w, 136, 12, panel)
+	c.border(x, y, w, 136, 12, rule)
 	c.face("regular", 25)
 	if len(m.buffer) == 0 {
 		hint := "Ask about this project…"
@@ -252,15 +252,15 @@ func (c *canvas) compose(p float64) {
 	c.header(m.opts.Agent)
 	if m.opts.Follow && len(m.units) > 0 {
 		c.label("FOLLOW-UP     /     "+strings.ToUpper(m.current().Title), 81, 135, 1150, 17, "mono", fire)
-		c.label(m.slide().Title, 79, 207, 1170, 52, "serif", snow)
+		c.label(m.slide().Title, 79, 207, 1170, 39, "medium", snow)
 		c.para(m.caption(), 81, 252, 1168, 21, ash, 3)
 	} else {
 		c.ribbon(p)
-		c.label("What do you want", 78, 205, 696, 86, "serif", snow)
-		c.label("to understand?", 78, 293, 696, 86, "serif", snow)
+		c.label("What do you want", 78, 206, 769, 63, "medium", snow)
+		c.label("to understand?", 78, 278, 769, 63, "medium", snow)
 	}
 	if m.pending {
-		c.box(80, 346, 1184, 136, 18, panel)
+		c.box(80, 346, 1184, 136, 12, panel)
 		c.label(string(m.buffer), 106, 398, 1115, 24, "medium", snow)
 		sec := time.Since(m.started).Seconds()
 		for i := 0; i < 4; i++ {
@@ -277,7 +277,7 @@ func (c *canvas) compose(p float64) {
 	}
 	if m.page == "scope" {
 		m.hits = nil
-		c.box(0, 70, width, 680, 0, "#111217DA")
+		c.box(0, 70, width, 680, 0, "#101214DA")
 		c.box(70, 99, 556, 518, 20, panel)
 		c.border(70, 99, 556, 518, 20, rule)
 		c.label("CHOOSE A SCOPE", 100, 146, 440, 17, "mono", fire)
@@ -293,7 +293,7 @@ func (c *canvas) compose(p float64) {
 		c.footer(action{"↑↓ Select", "down"}, action{"Enter Confirm", "enter"}, action{"Esc Back", "esc"})
 		return
 	}
-	c.label("SUGGESTED QUESTIONS", 82, 531, 550, 16, "mono", ash)
+	c.label("Try a question", 82, 531, 550, 18, "medium", ash)
 	if !m.opts.Follow && len(m.units) > 0 {
 		c.label("Resume    /    "+m.current().Title, 615, 531, 644, 17, "medium", sea)
 		c.hit(603, 500, 660, 47, "ctrl+r")
@@ -303,8 +303,8 @@ func (c *canvas) compose(p float64) {
 		if m.choice == i {
 			c.box(80, y, 1184, 47, 10, focus)
 		}
-		c.label("↗", 94, y+31, 30, 22, "medium", fire)
-		c.label(q, 140, y+31, 1095, 21, "regular", snow)
+		c.label("›", 94, y+31, 30, 22, "medium", fire)
+		c.label(q, 121, y+31, 1095, 21, "regular", snow)
 		c.hit(80, y, 1184, 48, fmt.Sprint("suggest:", i))
 	}
 	c.label("Enter sends your question and scoped excerpts to "+m.opts.Agent+".", 83, 730, 1160, 17, "regular", faint)
@@ -325,7 +325,7 @@ func (c *canvas) read(p float64) {
 	if m.demoing {
 		scope = u.Project
 	}
-	c.label(strings.ToUpper(scope), 46, 125, 286, 16, "mono", fire)
+	c.label(scope, 46, 125, 286, 16, "mono", fire)
 	c.face("medium", 23)
 	title := c.WordWrap(clean(u.Title), 273)
 	for i, line := range title[:min(len(title), 4)] {
@@ -363,26 +363,26 @@ func (c *canvas) read(p float64) {
 	}
 	c.button("All lessons    M", "m", 45, 680, 264, false)
 	x, w := 394., 903.
-	c.label(fmt.Sprintf("%02d  /  %02d     %s", m.index+1, len(u.Slides), strings.ToUpper(s.Stage)), x, 123, w-220, 17, "mono", fire)
+	c.label(fmt.Sprintf("%02d  /  %02d     %s", m.index+1, len(u.Slides), s.Stage), x, 123, w-220, 17, "mono", fire)
 	c.button("Sources   A", "a", 1144, 92, 152, false)
-	size := 46
-	for ; size > 28; size -= 2 {
-		c.face("serif", size)
+	size := 37
+	for ; size > 23; size -= 2 {
+		c.face("medium", size)
 		if len(c.WordWrap(s.Title, w)) <= 2 {
 			break
 		}
 	}
-	c.face("serif", size)
+	c.face("medium", size)
 	lines := c.WordWrap(s.Title, w)
 	for i, line := range lines[:min(len(lines), 2)] {
-		c.label(line, x, 181+float64(i*size), w, size, "serif", snow)
+		c.label(line, x, 178+float64(i*(size+6)), w, size, "medium", snow)
 	}
-	top := 204. + float64((min(len(lines), 2)-1)*size)
+	top := 204. + float64((min(len(lines), 2)-1)*(size+6))
 	c.face("regular", 21)
 	n := len(c.WordWrap(clean(m.caption()), w))
 	bottom := min(568., 642.-28*float64(n))
 	bottom = max(bottom, 455.)
-	c.box(x, top, w, bottom-top, 16, panel)
+	c.box(x, top, w, bottom-top, 10, panel)
 	c.diagram(x, top, w, bottom-top, p)
 	c.para(m.caption(), x, bottom+34, w, 21, snow, 7)
 	if !m.demoing {
@@ -406,7 +406,7 @@ func (c *canvas) overlay() {
 	m := c.m
 	c.header(m.opts.Agent)
 	if m.page == "history" {
-		c.label("Your lessons", 80, 160, 1160, 57, "serif", snow)
+		c.label("Your lessons", 80, 160, 1160, 40, "medium", snow)
 		start := min(max(0, len(m.units)-7), max(0, m.choice-3))
 		for i := start; i < min(start+7, len(m.units)); i++ {
 			u := m.units[i]
@@ -426,7 +426,7 @@ func (c *canvas) overlay() {
 		return
 	}
 	title, content := m.details()
-	c.label(title, 80, 157, 1184, 50, "serif", snow)
+	c.label(title, 80, 157, 1184, 40, "medium", snow)
 	var lines []string
 	c.face("regular", 22)
 	for _, v := range content {

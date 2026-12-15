@@ -3,6 +3,12 @@
 set -eu
 cd "$(dirname "$0")"
 dest=${LORE_BIN_DIR:-"$HOME/.local/bin"}
+# Prefer a user bin directory that is already visible to the invoking shell.
+if [ -z "${LORE_BIN_DIR:-}" ]; then
+  for candidate in "$HOME/.local/bin" "$HOME/bin"; do
+    case ":$PATH:" in *":$candidate:"*) dest=$candidate; break ;; esac
+  done
+fi
 mkdir -p "$dest"
 dest=$(cd "$dest" && pwd)
 if [ -L "$dest/lore" ]; then
@@ -37,10 +43,15 @@ else
     unlink "$archive"
   fi
 fi
-CGO_ENABLED=0 "$builder" build -trimpath -mod=readonly -ldflags='-s -w' -o "$dest/lore" .
+# Stage on the same filesystem so an interrupted update keeps the previous binary.
+stage=$(mktemp -d "$dest/.lore.XXXXXXXX")
+trap 'rm -rf "$stage"' EXIT
+trap 'exit 1' HUP INT TERM
+CGO_ENABLED=0 "$builder" build -trimpath -mod=readonly -ldflags='-s -w' -o "$stage/lore" .
+mv -f "$stage/lore" "$dest/lore"
 echo "Installed $dest/lore"
 case ":$PATH:" in
-  *":$dest:"*) ;;
-  *) echo "Add $dest to PATH before starting your coding agent." ;;
+  *":$dest:"*) echo "Run lore in your project. Try lore demo for offline examples." ;;
+  *) echo "Run $dest/lore in your project."
+     printf 'To also use the short command, add this to your shell profile:\n  export PATH="%s:$PATH"\n' "$dest" ;;
 esac
-echo "Run lore to ask a question or lore setup to install the agent skills."
