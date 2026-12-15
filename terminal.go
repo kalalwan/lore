@@ -206,13 +206,20 @@ func terminal(ctx context.Context, m *Model, o Options) error {
 	if lock, err := m.store.viewLock(); err == nil {
 		defer lock.Close()
 	}
+	start := func() {
+		m.remember()
+		if o.Command == "ask" {
+			if o.Follow {
+				m.opts.Follow = true
+				m.opts.Mode = "follow"
+			}
+			m.submit(ctx)
+		}
+	}
 	if os.Getenv("TERM") == "dumb" {
 		stop := context.AfterFunc(ctx, func() { os.Stdin.Close() })
 		defer stop()
-		m.remember()
-		if o.Command == "ask" {
-			m.submit(ctx)
-		}
+		start()
 		return m.lineMode(ctx, os.Stdin, os.Stdout)
 	}
 	resize := make(chan os.Signal, 1)
@@ -305,17 +312,7 @@ func terminal(ctx context.Context, m *Model, o Options) error {
 	}()
 	var p parser
 	var timeout <-chan time.Time
-	if o.Command == "ask" {
-		if m.opts.Agent == "" {
-			m.opts.Agent = chooseAgent(m.history)
-		}
-		if o.Follow {
-			m.opts.Follow = true
-			m.opts.Mode = "follow"
-		}
-		m.submit(ctx)
-	}
-	m.remember()
+	start()
 	tick := time.NewTicker(40 * time.Millisecond)
 	defer tick.Stop()
 	watch := time.NewTicker(550 * time.Millisecond)

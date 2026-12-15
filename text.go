@@ -139,6 +139,9 @@ func (m *Model) textFrame(cols, rows int, p float64) string {
 			wrap(quiet, "Enter sends this question and scoped excerpts to "+agent+".")
 		}
 		footer = "Tab Scope   Ctrl+A Agent   Ctrl+D Examples   Up/Down Pick   Esc Back"
+		if w < len(footer) {
+			footer = "Tab Scope  ^D Demo  ^A Agent  Esc Back"
+		}
 	case "scope", "history":
 		title := "Choose a scope"
 		if m.page == "history" {

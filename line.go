@@ -45,12 +45,19 @@ func (m *Model) lineMode(ctx context.Context, in io.Reader, out io.Writer) error
 		}
 		fmt.Fprint(out, help+"\n> ")
 		if !scanner.Scan() {
+			if ctx.Err() != nil {
+				return nil
+			}
 			return scanner.Err()
 		}
 		line := scanner.Text()
 		key := strings.ToLower(strings.TrimSpace(line))
 		if editing && line != "" && !strings.HasPrefix(line, ":") {
 			// Typing a line fills the editor. Only an empty line confirms a send.
+			if len([]rune(line)) > 1500 {
+				m.notice = "Keep the input under 1500 characters."
+				continue
+			}
 			m.setBuffer(clean(line))
 			m.notice = "Press Enter to confirm or type a replacement."
 			continue

@@ -526,13 +526,13 @@ func (m *Model) key(ctx context.Context, k string) bool {
 				m.demo()
 			}
 		case "[", "]":
+			m.anim = time.Time{}
 			dir := 1
 			if k == "[" {
 				dir = -1
 			}
 			if s.Type == "effect" {
 				m.value = min(1, max(0, m.value+.05*float64(dir)))
-				m.anim = time.Time{}
 			}
 			if n := len(s.Labels); n > 0 {
 				if m.step == 0 && dir < 0 {
