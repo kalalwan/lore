@@ -128,11 +128,12 @@ func (s Store) ask(ctx context.Context, o Options, at *Cursor, status func(strin
 	if err != nil {
 		return err
 	}
-	status("Building a lesson with " + job.Agent)
+	status(fmt.Sprintf("Composing with %s   /   %d source lines", job.Agent, len(job.Evidence)))
 	raw, err := invoke(ctx, job.Agent, prompt)
 	if err != nil {
 		return err
 	}
+	status("Checking the lesson and references")
 	lessons, err := validate(raw, job)
 	if err != nil && len(raw) > 0 && len(raw) <= 80000 {
 		status("Correcting the lesson")
@@ -145,37 +146,50 @@ func (s Store) ask(ctx context.Context, o Options, at *Cursor, status func(strin
 	if err != nil {
 		return err
 	}
+	status("Saving your lesson")
 	return s.commit(ctx, job, lessons)
 }
 
-// One process per viewer. The kernel releases the lock even on an unclean exit.
+// Only hand off to a desktop window in a local session.
+func desktopViewer() bool {
+	return os.Getenv("LORE_NO_OPEN") == "" && os.Getenv("SSH_CONNECTION") == "" && os.Getenv("SSH_TTY") == "" && !textOnlyTerminal()
+}
+
 func (s Store) launch() {
-	if !ghostty() || !images() || os.Getenv("LORE_NO_OPEN") != "" || os.Getenv("SSH_CONNECTION") != "" || s.viewing() {
-		return
+	if desktopViewer() && !s.viewing() {
+		s.ghosttyWindow([]string{"open"})
 	}
+}
+
+// Use argv throughout. Project paths and learner queries are never shell code.
+// The explicit display flag prevents another handoff in the new process.
+func (s Store) ghosttyWindow(command []string) bool {
 	exe, err := os.Executable()
 	if err != nil {
-		return
+		return false
 	}
 	args := []string{"--title=Lore", "--window-width=118", "--window-height=38", "-e", "/usr/bin/env", "PATH=" + os.Getenv("PATH")}
 	if home := os.Getenv("LORE_HOME"); home != "" {
 		abs, _ := filepath.Abs(home)
 		args = append(args, "LORE_HOME="+abs)
 	}
-	args = append(args, exe, "open", "--dir", s.Root)
+	args = append(args, exe, "--graphics")
+	args = append(args, command...)
+	args = append(args, "--dir", s.Root)
 	home, _ := os.UserHomeDir()
 	for _, app := range []string{filepath.Join(home, "Applications/Ghostty.app"), "/Applications/Ghostty.app"} {
 		if _, err := os.Stat(app); err == nil {
-			_ = exec.Command("open", append([]string{"-na", app, "--args"}, args...)...).Run()
-			return
+			return exec.Command("open", append([]string{"-na", app, "--args"}, args...)...).Run() == nil
 		}
 	}
 	if os.Getenv("DISPLAY") != "" || os.Getenv("WAYLAND_DISPLAY") != "" {
 		c := exec.Command("ghostty", args...)
 		if c.Start() == nil {
 			_ = c.Process.Release()
+			return true
 		}
 	}
+	return false
 }
 
 // Keep UI updates synchronized without blocking a child CLI on a slow terminal.

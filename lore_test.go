@@ -284,7 +284,7 @@ func TestUI(t *testing.T) {
 			}
 		}
 	}
-	if n != 110 {
+	if n != 99 {
 		t.Fatal(n)
 	}
 	m.key(ctx, "n")

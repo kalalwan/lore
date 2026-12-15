@@ -21,6 +21,7 @@ type Model struct {
 	history                   []Turn
 	units                     []Unit
 	unit, index, picked, step int
+	frame, previousFrame      int
 	value                     float64
 	demoing                   bool
 	page, returnPage          string
@@ -64,7 +65,7 @@ func newModel(s Store, h []Turn, o Options) *Model {
 func (m *Model) current() Unit { return m.units[m.unit] }
 func (m *Model) slide() Slide  { return m.current().Slides[m.index] }
 func (m *Model) focus() Cursor {
-	c := Cursor{Version: version(m.history), ID: m.current().ID, Index: m.index}
+	c := Cursor{Version: version(m.history), ID: m.current().ID, Index: m.index, Frame: m.frame}
 	if m.picked >= 0 {
 		p := m.picked
 		c.Picked = &p
@@ -81,6 +82,7 @@ func (m *Model) remember() {
 func (m *Model) reset() {
 	m.picked = -1
 	m.step = 0
+	m.frame, m.previousFrame = 0, 0
 	m.value = m.slide().To
 	m.offset = 0
 	m.anim = time.Now()
@@ -91,6 +93,9 @@ func (m *Model) restore(c Cursor) bool {
 			m.unit = i
 			m.index = c.Index
 			m.reset()
+			if c.Frame > 0 && c.Frame < len(m.slide().Frames) {
+				m.frame, m.previousFrame = c.Frame, c.Frame-1
+			}
 			if c.Picked != nil && m.slide().Quiz != nil && *c.Picked >= 0 && *c.Picked < len(m.slide().Quiz.Options) {
 				m.picked = *c.Picked
 			}
@@ -135,7 +140,7 @@ func (m *Model) load() error {
 	m.restore(m.store.resume(h))
 	m.page = "read"
 	m.remember()
-	m.notice = "Lesson ready"
+	m.notice = ""
 	return nil
 }
 func (m *Model) setBuffer(s string) {
@@ -510,12 +515,19 @@ func (m *Model) key(ctx context.Context, k string) bool {
 		case "up", "k":
 			m.gotoSlide(m.unit-1, 0)
 		case "left", "h", "H":
+			if m.selectFrame(m.frame - 1) {
+				break
+			}
 			if m.index > 0 {
 				m.gotoSlide(m.unit, m.index-1)
+				m.selectFrame(len(m.slide().Frames) - 1)
 			} else if m.unit > 0 {
 				m.gotoSlide(m.unit-1, len(m.units[m.unit-1].Slides)-1)
 			}
 		case "right", "l", "L", "enter", " ":
+			if m.selectFrame(m.frame + 1) {
+				break
+			}
 			if m.index+1 < len(u.Slides) {
 				m.gotoSlide(m.unit, m.index+1)
 			} else if m.unit+1 < len(m.units) {
@@ -530,6 +542,10 @@ func (m *Model) key(ctx context.Context, k string) bool {
 			dir := 1
 			if k == "[" {
 				dir = -1
+			}
+			if len(s.Frames) > 0 {
+				m.selectFrame(m.frame + dir)
+				break
 			}
 			if s.Type == "effect" {
 				m.value = min(1, max(0, m.value+.05*float64(dir)))
@@ -565,9 +581,15 @@ func (m *Model) finish(err error) {
 }
 func (m *Model) caption() string {
 	s := m.slide()
+	if len(s.Frames) > 0 {
+		return s.Frames[m.frame].Note
+	}
 	if s.Quiz != nil && m.picked >= 0 {
 		if s.Quiz.Answer != nil && m.picked == *s.Quiz.Answer {
 			return "Exactly. " + s.Quiz.Explain
+		}
+		if m.picked < len(s.Quiz.Hints) {
+			return "Try again. " + s.Quiz.Hints[m.picked]
 		}
 		return "Try again. " + s.Quiz.Explain
 	}
@@ -577,12 +599,15 @@ func (m *Model) details() (string, []string) {
 	u := m.current()
 	s := m.slide()
 	if m.page == "help" {
-		return "Keyboard", []string{"Left / Right    Step back or forward", "Up / Down    Switch chapter", "[   ]    Change a value or reveal a step", "1 – 4    Answer a prediction", "R    Replay animation", "/    Ask about this slide", "S    Simpler     F    First principles     E    Edge case", "B    Return from a detour", "A    Source locations     T    Transcript", "M    All lessons     N    New question", "PgUp / PgDn    Scroll text     G    Toggle graphics     Q    Quit"}
+		return "Keyboard", []string{"Left / Right    Move through each experiment, then the next slide", "Up / Down    Switch chapter", "[   ]    Change a value or reveal a step", "1 – 4    Answer a prediction", "R    Replay animation", "/    Ask about this slide", "S    Simpler     F    First principles     E    Edge case", "B    Return from a detour", "A    Source locations     T    Transcript", "M    All lessons     N    New question", "PgUp / PgDn    Scroll text     G    Toggle graphics     Q    Quit"}
 	}
 	if m.page == "text" {
 		var text []string
 		for i, l := range u.Slides {
 			text = append(text, fmt.Sprintf("%02d   %s", i+1, l.Title), l.Caption)
+			for j := range l.Frames {
+				text = append(text, l.frameText(j))
+			}
 		}
 		return u.Title, text
 	}

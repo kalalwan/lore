@@ -15,7 +15,6 @@ import (
 	"runtime"
 	"strconv"
 	"strings"
-
 	"time"
 	"unicode/utf8"
 
@@ -169,6 +168,10 @@ func (m *Model) dispatch(ctx context.Context, k string, v viewport) bool {
 	if cmd, i, ok := strings.Cut(k, ":"); ok && cmd != "" {
 		n, _ := strconv.Atoi(i)
 		switch cmd {
+		case "frame":
+			if m.page == "read" {
+				m.selectFrame(n)
+			}
 		case "slide":
 			m.gotoSlide(m.unit, n)
 		case "select":
@@ -186,12 +189,16 @@ func (m *Model) dispatch(ctx context.Context, k string, v viewport) bool {
 func ghostty() bool {
 	return strings.EqualFold(os.Getenv("TERM_PROGRAM"), "ghostty") || os.Getenv("TERM") == "xterm-ghostty"
 }
-func images() bool {
-	program := strings.ToLower(os.Getenv("TERM_PROGRAM"))
+func textOnlyTerminal() bool {
 	termName := strings.ToLower(os.Getenv("TERM"))
-	if os.Getenv("TMUX") != "" || os.Getenv("STY") != "" || strings.HasPrefix(termName, "screen") || strings.HasPrefix(termName, "tmux") || termName == "dumb" {
+	return os.Getenv("TMUX") != "" || os.Getenv("STY") != "" || strings.HasPrefix(termName, "screen") || strings.HasPrefix(termName, "tmux") || termName == "dumb"
+}
+func images() bool {
+	if textOnlyTerminal() {
 		return false
 	}
+	program := strings.ToLower(os.Getenv("TERM_PROGRAM"))
+	termName := strings.ToLower(os.Getenv("TERM"))
 	return ghostty() || program == "kitty" || termName == "xterm-kitty"
 }
 func terminal(ctx context.Context, m *Model, o Options) error {
@@ -249,7 +256,7 @@ func terminal(ctx context.Context, m *Model, o Options) error {
 	var c *canvas
 	v := sizing()
 	draw := func() error {
-		graphical := m.graphics && v.w >= 60 && v.h >= 18
+		graphical := m.graphics && !m.pending && v.w >= 60 && v.h >= 18
 		var b strings.Builder
 		b.WriteString(csi + "?2026h")
 		if mouse != graphical {
@@ -269,7 +276,14 @@ func terminal(ctx context.Context, m *Model, o Options) error {
 		displayed = graphical
 		p := 1.
 		if !m.still {
-			p = ease(time.Since(m.anim).Seconds() / 1.45)
+			duration := 1.45
+			if m.page == "read" && len(m.slide().Frames) > 0 {
+				duration = .88
+				if m.slide().Visual == "ring" && m.previousFrame == m.frame {
+					duration = 2.2
+				}
+			}
+			p = ease(time.Since(m.anim).Seconds() / duration)
 		}
 		animate = p < 1 && (m.page == "read" && m.slide().Quiz == nil || graphical && m.page == "compose" && !m.opts.Follow)
 		if graphical {
@@ -350,7 +364,7 @@ func terminal(ctx context.Context, m *Model, o Options) error {
 			previous = nil
 			dirty = true
 		case <-tick.C:
-			dirty = animate || (m.pending && time.Since(lastDraw) > 450*time.Millisecond)
+			dirty = animate || (m.pending && time.Since(lastDraw) > 200*time.Millisecond)
 		case <-watch.C:
 			if runtime.GOOS == "windows" && sizing() != v {
 				v = sizing()

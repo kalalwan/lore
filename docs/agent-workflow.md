@@ -16,12 +16,22 @@ Run `lore setup codex`, `lore setup claude`, or `lore setup grok`. Plain `lore s
 
 The learning loop draws on [the IES practice guide on organizing instruction](https://ies.ed.gov/ncee/WWC/PracticeGuide/1). Its recommendations include worked examples, connecting concrete and abstract representations, pairing graphics with words and practicing retrieval. Lore asks the agent to walk through a concrete input, change one condition and ask for a prediction. Wrong answers travel with a follow-up so the teacher can explain the specific misconception. Use B to revisit the original prediction after a detour.
 
+## What the agent can draw
+
+The [shared teaching instructions](../assets/teacher.txt) give the agent examples of the JSON Lore accepts. The agent chooses the examples and the teaching sequence. Lore draws each state locally and calculates the motion between states. Use Left and Right to step through a sequence, or click the progress marks below the picture.
+
+- A **scale** holds the same axis and optional reference line across every step. Try asking which requests get through a rate limit.
+- A **track** keeps each named object recognizable as it moves between positions. Ask which object gets evicted when the cache is full.
+- A **ring** bends an ordered list into a loop. One marker moves to a neighbor on each step. Ask why the song before the first one is the last one.
+
+A wrong prediction can trigger a hint specific to that choice. Ask a follow-up before trying again to let the agent see the reasoning you were testing.
+
 ## What runs
 
 1. The skill runs `lore brief --agent codex --last --question "Why was this necessary?"` or an equivalent command. Lore issues a request ID and returns a visual contract plus numbered source excerpts. A second brief replaces the pending request for that checkout.
 2. The agent runs `lore publish REQUEST_ID` with its JSON on stdin. Lore validates the shape, lengths, quiz index, visual parameters and per-slide references. A change lesson needs at least one edited line per chapter. These checks verify locations. Judge the explanation against its sources with A, especially when the sample is small.
-3. Publication replaces local history atomically. An open viewer watches for new lessons. When invoked inside Ghostty, Lore can open another Ghostty window on macOS or graphical Linux. Use `lore open` in a second pane if launching is blocked, over SSH or when using another terminal. Set `LORE_NO_OPEN=1` or publish with `--no-open` for a manual launch.
-4. In the agent chat, ask “Lore, explain that slide like I'm new to this.” The skill uses `--follow` to include the last viewed slide, selected answer, earlier captions and up to six questions on this path. To explore another area, ask for a new scope.
+3. Publication replaces local history atomically. An open viewer watches for new lessons. On a local desktop, Lore can launch an installed Ghostty on macOS or graphical Linux. Use `lore open` in a second pane if launching is blocked, over SSH or in a multiplexer. Set `LORE_NO_OPEN=1` or publish with `--no-open` for a manual launch.
+4. In the agent chat, ask “Lore, explain that slide like I'm new to this.” The skill uses `--follow` to include the last viewed slide, current experiment step, selected answer, earlier captions and up to six questions on this path. To explore another area, ask for a new scope.
 
 ## Asking directly from the terminal
 
