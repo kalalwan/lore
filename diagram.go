@@ -141,15 +141,6 @@ func (c *canvas) diagram(x, y, w, h, p float64) {
 	if len(s.Labels) < 2 || len(s.Labels) > 5 || len(s.Labels) != len(s.Values) {
 		return
 	}
-	// Dot field is a single path to avoid hundreds of separate raster passes.
-	for i := 0; i < 34; i++ {
-		for j := 0; j < int(h/26); j++ {
-			c.DrawCircle(x+17+float64(i*26), y+18+float64(j*26), .85)
-			c.NewSubPath()
-		}
-	}
-	c.SetHexColor("#353640")
-	c.Fill()
 	mid := y + h/2
 	n := len(s.Labels)
 	gap := w / float64(n)
@@ -181,9 +172,9 @@ func (c *canvas) diagram(x, y, w, h, p float64) {
 		}
 		for i, l := range s.Labels {
 			cx := at(i)
-			r := 24 + phase(i)*10
-			c.dot(cx, mid, r+7, ink)
-			c.gem(cx, mid, r, tone(i))
+			r := 9 + phase(i)*5
+			c.dot(cx, mid, r+5, panel)
+			c.dot(cx, mid, r, tone(i))
 			c.fit(l, cx, mid-h*.225, gap-14, 21, snow)
 			c.fit(val(i), cx, mid+h*.27, gap-14, 23, tone(i))
 		}

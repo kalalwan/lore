@@ -42,7 +42,10 @@ func setup(target string) error {
 		f, err := os.OpenFile(file, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0644)
 		if os.IsExist(err) {
 			data, err := os.ReadFile(file)
-			if err != nil || string(data) != body {
+			// Earlier skills differ only in the display description. Preserve the
+			// installed file and accept either exact version on upgrade.
+			old := strings.Replace(body, "lessons in the terminal.", "lessons in Ghostty.", 1)
+			if err != nil || (string(data) != body && string(data) != old) {
 				return fmt.Errorf("kept differing skill %s. Move it aside to install Lore", file)
 			}
 		} else if err != nil {
@@ -147,7 +150,7 @@ func (s Store) ask(ctx context.Context, o Options, at *Cursor, status func(strin
 
 // One process per viewer. The kernel releases the lock even on an unclean exit.
 func (s Store) launch() {
-	if os.Getenv("LORE_NO_OPEN") != "" || os.Getenv("SSH_CONNECTION") != "" || s.viewing() {
+	if !ghostty() || !images() || os.Getenv("LORE_NO_OPEN") != "" || os.Getenv("SSH_CONNECTION") != "" || s.viewing() {
 		return
 	}
 	exe, err := os.Executable()

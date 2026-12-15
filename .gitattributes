@@ -1,0 +1,3 @@
+# Keep GitHub's source archives small for the one-command installer.
+/brag-output export-ignore
+/docs/images export-ignore

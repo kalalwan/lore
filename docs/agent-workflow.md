@@ -4,7 +4,7 @@ Ask a question while the design decisions are still in your coding conversation.
 
 ## Why a skill and a terminal viewer
 
-[Codex skills](https://developers.openai.com/codex/skills), [Claude Code skills](https://code.claude.com/docs/en/skills), and [Grok Build terminal skills](https://docs.grok.com/build/features/skills-plugins-marketplaces) all support personal SKILL.md files. One skill keeps generation in the existing conversation and leaves permissions with the client. A separate Ghostty process owns the keyboard. Nothing tries to inject keys into a running agent or read a chat database.
+[Codex skills](https://developers.openai.com/codex/skills), [Claude Code skills](https://code.claude.com/docs/en/skills), and [Grok Build terminal skills](https://docs.grok.com/build/features/skills-plugins-marketplaces) all support personal SKILL.md files. One skill keeps generation in the existing conversation and leaves permissions with the client. Lore reads its own terminal pane. Nothing tries to inject keys into a running agent or read a chat database.
 
 | Client | Personal skill installed by Lore | Example in a fresh agent session |
 | --- | --- | --- |
@@ -20,10 +20,10 @@ The learning loop draws on [the IES practice guide on organizing instruction](ht
 
 1. The skill runs `lore brief --agent codex --last --question "Why was this necessary?"` or an equivalent command. Lore issues a request ID and returns a visual contract plus numbered source excerpts. A second brief replaces the pending request for that checkout.
 2. The agent runs `lore publish REQUEST_ID` with its JSON on stdin. Lore validates the shape, lengths, quiz index, visual parameters and per-slide references. A change lesson needs at least one edited line per chapter. These checks verify locations. Judge the explanation against its sources with A, especially when the sample is small.
-3. Publication replaces local history atomically. An open viewer watches for new lessons. Otherwise Lore tries Ghostty on macOS or graphical Linux. Use `lore open` in a second pane if launching is blocked, over SSH or when using another terminal. Set `LORE_NO_OPEN=1` or publish with `--no-open` for a manual launch.
+3. Publication replaces local history atomically. An open viewer watches for new lessons. When invoked inside Ghostty, Lore can open another Ghostty window on macOS or graphical Linux. Use `lore open` in a second pane if launching is blocked, over SSH or when using another terminal. Set `LORE_NO_OPEN=1` or publish with `--no-open` for a manual launch.
 4. In the agent chat, ask “Lore, explain that slide like I'm new to this.” The skill uses `--follow` to include the last viewed slide, selected answer, earlier captions and up to six questions on this path. To explore another area, ask for a new scope.
 
-## Asking directly from Ghostty
+## Asking directly from the terminal
 
 `lore ask` and submitting a question in the viewer use a fresh invocation of [codex exec](https://developers.openai.com/codex/noninteractive), [claude -p](https://code.claude.com/docs/en/headless), or [grok -p](https://docs.grok.com/build/cli/headless-scripting). Lore supplies the relevant lesson context. The rest of the original agent conversation stays in that client. Use a current signed-in CLI on PATH. The first direct question needs `--agent`. Future direct questions default to the last teacher for that checkout. Set `--agent` to switch. Inside the viewer a question goes to the slide's teacher.
 

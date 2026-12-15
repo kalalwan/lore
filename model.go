@@ -351,7 +351,19 @@ func (m *Model) key(ctx context.Context, k string) bool {
 		}
 		return false
 	}
-	if k == "ctrl+g" {
+	if (k == "pageup" || k == "pagedown") && (m.page == "read" || m.page == "help" || m.page == "sources" || m.page == "text") {
+		if k == "pageup" {
+			m.offset = max(0, m.offset-1)
+		} else {
+			m.offset++
+		}
+		return false
+	}
+	if k == "ctrl+g" || (k == "g" && m.page == "read") {
+		if !m.graphics && !images() && !m.opts.Graphics {
+			m.notice = "ASCII view. Use --graphics only with Kitty image support."
+			return false
+		}
 		m.graphics = !m.graphics
 		return false
 	}
@@ -449,6 +461,7 @@ func (m *Model) key(ctx context.Context, k string) bool {
 		switch k {
 		case "q", "esc", "a", "?", "t", "enter":
 			m.page = "read"
+			m.offset = 0
 		case "up", "k":
 			m.offset = max(0, m.offset-1)
 		case "down", "j":
@@ -465,8 +478,6 @@ func (m *Model) key(ctx context.Context, k string) bool {
 			m.opts.Mode = "project"
 			m.opts.Target = ""
 			m.compose(false, "")
-		case "g":
-			m.graphics = !m.graphics
 		case "/", "s", "f", "e":
 			if m.demoing {
 				m.notice = "Offline example. Press N to ask about your checkout."
@@ -498,13 +509,13 @@ func (m *Model) key(ctx context.Context, k string) bool {
 			m.gotoSlide(m.unit+1, 0)
 		case "up", "k":
 			m.gotoSlide(m.unit-1, 0)
-		case "left", "h":
+		case "left", "h", "H":
 			if m.index > 0 {
 				m.gotoSlide(m.unit, m.index-1)
 			} else if m.unit > 0 {
 				m.gotoSlide(m.unit-1, len(m.units[m.unit-1].Slides)-1)
 			}
-		case "right", "l", "enter", " ":
+		case "right", "l", "L", "enter", " ":
 			if m.index+1 < len(u.Slides) {
 				m.gotoSlide(m.unit, m.index+1)
 			} else if m.unit+1 < len(m.units) {
@@ -533,6 +544,7 @@ func (m *Model) key(ctx context.Context, k string) bool {
 			i := int(k[0] - '1')
 			if s.Quiz != nil && i < len(s.Quiz.Options) {
 				m.picked = i
+				m.offset = 0
 				m.remember()
 			}
 		}
@@ -565,7 +577,7 @@ func (m *Model) details() (string, []string) {
 	u := m.current()
 	s := m.slide()
 	if m.page == "help" {
-		return "Keyboard", []string{"Left / Right    Step back or forward", "Up / Down    Switch chapter", "[   ]    Change a value or reveal a step", "1 – 4    Answer a prediction", "R    Replay animation", "/    Ask about this slide", "S    Simpler     F    First principles     E    Edge case", "B    Return from a detour", "A    Source locations     T    Transcript", "M    All lessons     N    New question", "G    Toggle graphics     Q    Quit"}
+		return "Keyboard", []string{"Left / Right    Step back or forward", "Up / Down    Switch chapter", "[   ]    Change a value or reveal a step", "1 – 4    Answer a prediction", "R    Replay animation", "/    Ask about this slide", "S    Simpler     F    First principles     E    Edge case", "B    Return from a detour", "A    Source locations     T    Transcript", "M    All lessons     N    New question", "PgUp / PgDn    Scroll text     G    Toggle graphics     Q    Quit"}
 	}
 	if m.page == "text" {
 		var text []string

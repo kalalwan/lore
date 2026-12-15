@@ -23,17 +23,17 @@ const usage = `lore    Learn from the checkout in front of you.
   lore ask "Why?" --agent codex     Teach a question directly
   lore ask --follow "Simpler?"      Continue from the current slide
   lore open                         Resume your place
-  lore demo [--lesson mix]          Explore offline lessons
+  lore demo [--lesson lemonade]     Explore offline lessons
   lore forget                       Clear local history for this checkout
 
 Scopes    --path src/player   --changes   --last   --pr 42   --base origin/main
-Display   --text   --graphics   --still   --no-open   --dir /path/to/project
+Display   --ascii   --text   --graphics   --still   --no-open   --dir /path/to/project
 Skills    lore brief --agent codex --question "..."   •   lore publish ID < plan.json
 `
 
 type Options struct {
 	Command, Dir, Mode, Target, Path, Agent, Question, Lesson string
-	Text, Graphics, Still, NoOpen, Follow, Rescope            bool
+	ASCII, Text, Graphics, Still, NoOpen, Follow, Rescope     bool
 	Args                                                      []string
 }
 
@@ -49,6 +49,9 @@ func parse(args []string) (Options, error) {
 		case "--version", "-v":
 			o.Command = "version"
 			return o, nil
+		case "--ascii":
+			o.ASCII = true
+			o.Text = true
 		case "--text":
 			o.Text = true
 		case "--still":
@@ -89,6 +92,9 @@ func parse(args []string) (Options, error) {
 			}
 		}
 	}
+	if o.Text && o.Graphics {
+		return o, errors.New("choose either text or graphics")
+	}
 	if o.Follow && (o.Path != "" || o.Mode != "") {
 		return o, errors.New("--follow uses the current scope")
 	}
@@ -108,7 +114,7 @@ func (s Store) viewLock() (*os.File, error) {
 	if err != nil {
 		return nil, err
 	}
-	if err = syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
+	if err = lockExclusive(f); err != nil {
 		f.Close()
 		return nil, err
 	}
@@ -161,7 +167,7 @@ func run(ctx context.Context, o Options) error {
 		fmt.Print(usage)
 		return nil
 	case "version":
-		fmt.Println("lore 0.2.0")
+		fmt.Println("lore 0.3.0")
 		return nil
 	case "setup":
 		if len(o.Args) > 0 {
@@ -174,7 +180,7 @@ func run(ctx context.Context, o Options) error {
 		return err
 	}
 	s := store(root)
-	interactive := term.IsTerminal(0) && term.IsTerminal(1)
+	interactive := term.IsTerminal(int(os.Stdin.Fd())) && term.IsTerminal(int(os.Stdout.Fd()))
 	switch o.Command {
 	case "forget":
 		if s.viewing() {
@@ -198,7 +204,7 @@ func run(ctx context.Context, o Options) error {
 		fmt.Printf("Request %s · publish with lore publish %s (JSON on stdin).\n%s\n", job.ID, job.ID, prompt)
 		return nil
 	case "publish":
-		if len(o.Args) != 1 || term.IsTerminal(0) {
+		if len(o.Args) != 1 || term.IsTerminal(int(os.Stdin.Fd())) {
 			return errors.New("use lore publish ID with JSON on standard input")
 		}
 		if err = s.publish(ctx, o.Args[0], os.Stdin); err != nil {
@@ -245,7 +251,7 @@ func run(ctx context.Context, o Options) error {
 				}
 			}
 			if !found {
-				return errors.New("unknown lesson. Try vertigo, key or mix")
+				return errors.New("unknown lesson. Try lemonade, vertigo, key or mix")
 			}
 		}
 	}
@@ -258,9 +264,17 @@ func run(ctx context.Context, o Options) error {
 			if (o.Lesson != "" && i != m.unit) || (o.Command == "open" && u.Turn.ID != version(h)) {
 				continue
 			}
-			fmt.Println(clean(u.Title))
+			fmt.Println(m.display(clean(u.Title)))
 			for _, slide := range u.Slides {
-				fmt.Printf("  %s\n  %s\n  %s\n", clean(slide.Title), clean(description(slide, -1)), clean(slide.Caption))
+				if o.ASCII {
+					fmt.Println("\n" + ascii(clean(slide.Title)))
+					for _, line := range diagramLines(slide, 72, 0, -1, slide.To, 1) {
+						fmt.Println("  " + ascii(strings.TrimRight(line, " ")))
+					}
+					fmt.Println(ascii(clean(slide.Caption)))
+				} else {
+					fmt.Printf("  %s\n  %s\n  %s\n", clean(slide.Title), clean(description(slide, -1)), clean(slide.Caption))
+				}
 			}
 		}
 		return nil

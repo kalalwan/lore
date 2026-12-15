@@ -1,5 +1,74 @@
 [
   {
+    "id": "lemonade",
+    "project": "Lemonade Stand",
+    "title": "The surprise stamp",
+    "slides": [
+      {
+        "type": "model",
+        "stage": "Receipt",
+        "title": "Three cups. Two different totals.",
+        "visual": "bars",
+        "labels": [
+          "Yesterday   3 x $2",
+          "Today       3 x $3"
+        ],
+        "values": [
+          6,
+          9
+        ],
+        "caption": "One cup went from $2 to $3. Order three and that extra dollar shows up three times."
+      },
+      {
+        "type": "model",
+        "stage": "Rule",
+        "title": "When does the stamp appear?",
+        "visual": "route",
+        "labels": [
+          "Three cups",
+          "Spend $8 or more?",
+          "Receipt"
+        ],
+        "values": [
+          "3 x $3",
+          "$9 passes",
+          "Stamp earned"
+        ],
+        "caption": "Yesterday the order came to $6. Today it clears the same $8 minimum. Only the price changed."
+      },
+      {
+        "type": "model",
+        "stage": "Count",
+        "title": "What about two cups?",
+        "visual": "tiles",
+        "labels": [
+          "Two cups",
+          "Stamp minimum"
+        ],
+        "values": [
+          6,
+          8
+        ],
+        "caption": "Every square is a dollar. Two cups come up two dollars short."
+      },
+      {
+        "type": "quiz",
+        "stage": "Predict",
+        "title": "Four cups at yesterday's price. Stamp or no stamp?",
+        "caption": "Yesterday a cup cost $2. Choose 1 or 2.",
+        "quiz": {
+          "question": "Four cups at yesterday's price. Stamp or no stamp?",
+          "options": [
+            "Stamp earned",
+            "No stamp"
+          ],
+          "answer": 0,
+          "explain": "Four cups at $2 make exactly $8. The minimum includes $8 itself."
+        }
+      }
+    ]
+  },
+  {
     "id": "vertigo",
     "project": "Three.js",
     "title": "How does a movie bend a hallway?",

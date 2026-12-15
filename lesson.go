@@ -13,7 +13,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"strings"
-	"syscall"
+
 	"unicode"
 	"unicode/utf8"
 )
@@ -400,7 +400,7 @@ func (s Store) commit(ctx context.Context, j Job, lessons []Lesson) error {
 		return err
 	}
 	defer lock.Close()
-	if err = syscall.Flock(int(lock.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
+	if err = lockExclusive(lock); err != nil {
 		return errors.New("another lesson is publishing. Retry shortly")
 	}
 	h, err := s.history()

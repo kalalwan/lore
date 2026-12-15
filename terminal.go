@@ -11,16 +11,14 @@ import (
 	"math"
 	"os"
 	"os/exec"
-	"os/signal"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
-	"syscall"
+
 	"time"
 	"unicode/utf8"
 
-	"github.com/mattn/go-runewidth"
-	"golang.org/x/sys/unix"
 	"golang.org/x/term"
 )
 
@@ -53,128 +51,13 @@ const eraseImage = esc + "_Ga=d,d=I,i=12522,q=2" + esc + "\\"
 type viewport struct{ cols, rows, x, y, w, h int }
 
 func sizing() viewport {
-	ws, err := unix.IoctlGetWinsize(1, unix.TIOCGWINSZ)
-	if err != nil || ws.Col == 0 || ws.Row == 0 {
-		return viewport{96, 30, 0, 0, 96, 30}
-	}
-	cols, rows := int(ws.Col), int(ws.Row)
-	ratio := .5
-	if ws.Xpixel > 0 && ws.Ypixel > 0 {
-		ratio = float64(ws.Xpixel) * float64(rows) / (float64(ws.Ypixel) * float64(cols))
-	}
+	cols, rows, ratio := screenSize()
 	w := min(cols, max(1, int(math.Round(float64(rows)*width/height/ratio))))
 	h := min(rows, max(1, int(math.Round(float64(w)*ratio*height/width))))
 	return viewport{cols, rows, (cols - w) / 2, (rows - h) / 2, w, h}
 }
 
-func (m *Model) text(cols, rows int) string {
-	w := max(16, cols-6)
-	var lines []string
-	line := func(col, s string) {
-		lines = append(lines, csi+col+"m"+runewidth.Truncate(clean(s), w, "…")+csi+"0m")
-	}
-	wrap := func(s string) {
-		for _, part := range strings.Split(runewidth.Wrap(clean(s), w), "\n") {
-			line("97", part)
-		}
-	}
-	line("1;38;5;209", "/// lore     /     "+m.name()+"     /     "+m.opts.Agent)
-	line("90", strings.Repeat("─", w))
-	footer := ""
-	switch m.page {
-	case "compose", "field":
-		if m.opts.Follow && len(m.units) > 0 {
-			wrap(m.slide().Title)
-		} else {
-			line("1", "What do you want to understand?")
-		}
-		line("36", "Scope    "+m.scopeName())
-		if m.page == "field" {
-			line("1", "Enter "+m.field+"   (Esc to cancel)")
-		}
-		buf := string(m.buffer[:m.caret]) + "▏" + string(m.buffer[m.caret:])
-		if runewidth.StringWidth(buf) > w-4 {
-			buf = runewidth.TruncateLeft(buf, runewidth.StringWidth(buf)-w+5, "…")
-		}
-		line("1;93", "› "+buf)
-		if m.pending {
-			line("36", m.status.get()+" …")
-			footer = "Esc Cancel"
-			break
-		}
-		if m.page == "field" {
-			footer = "Enter Confirm    Esc Cancel"
-			break
-		}
-		for i, q := range m.suggestions() {
-			if i == m.choice {
-				line("93", "› "+q)
-			} else {
-				line("37", "  "+q)
-			}
-		}
-		line("90", "Enter sends scoped excerpts to your CLI")
-		footer = "Tab Scope  Ctrl+A Agent  Ctrl+D Examples  Ctrl+R Resume  Esc Back"
-	case "scope":
-		for i, v := range m.scopeList() {
-			if i == m.choice {
-				line("93", "› "+v.label)
-			} else {
-				line("37", "  "+v.label)
-			}
-		}
-		footer = "↑ ↓ Choose     Enter Select     Esc Return"
-	case "history":
-		start := max(0, m.choice-max(0, rows-6)/2)
-		for i := start; i < len(m.units); i++ {
-			if i == m.choice {
-				line("93", "› "+m.units[i].Title)
-			} else {
-				line("37", "  "+m.units[i].Title)
-			}
-		}
-		footer = "↑ ↓ Choose     Enter Open     Esc Return"
-	case "read":
-		u := m.current()
-		s := m.slide()
-		line("36", fmt.Sprintf("%02d / %02d    %s    %s", m.index+1, len(u.Slides), s.Stage, u.Title))
-		wrap(s.Title)
-		desc := description(s, m.step)
-		if s.Type == "effect" {
-			desc = effectText(s, m.value)
-		}
-		for _, v := range strings.Split(desc, "\n") {
-			line("93", v)
-		}
-		wrap(m.caption())
-		footer = "← → Step   / Ask   S Simpler   F Basics   B Back   M Menu   ? Keys   Q Quit"
-		if m.demoing {
-			footer = "← → Step   [ ] Adjust   M Menu   N Project   ? Keys   Q Quit"
-		}
-	default:
-		title, detail := m.details()
-		line("1", title)
-		var parts []string
-		for _, d := range detail {
-			parts = append(parts, strings.Split(runewidth.Wrap(clean(d), w), "\n")...)
-		}
-		m.offset = min(m.offset, max(0, len(parts)-max(1, rows-5)))
-		for _, p := range parts[m.offset:] {
-			line("37", p)
-		}
-		footer = "↑ ↓ Scroll   Esc Back"
-	}
-	if m.notice != "" {
-		footer = m.notice
-	}
-	if len(lines) > rows-1 {
-		lines = lines[:max(0, rows-1)]
-	}
-	line("36", footer)
-	return "   " + strings.Join(lines, "\r\n   ")
-}
-
-var sequences = map[string]string{"[A": "up", "[B": "down", "[C": "right", "[D": "left", "[H": "home", "[F": "end", "[3~": "delete", "[1~": "home", "[4~": "end", "OA": "up", "OB": "down", "OC": "right", "OD": "left", "[200~": "paste", "[201~": "endpaste"}
+var sequences = map[string]string{"[5~": "pageup", "[6~": "pagedown", "[A": "up", "[B": "down", "[C": "right", "[D": "left", "[H": "home", "[F": "end", "[3~": "delete", "[1~": "home", "[4~": "end", "OA": "up", "OB": "down", "OC": "right", "OD": "left", "[200~": "paste", "[201~": "endpaste"}
 var controls = map[byte]string{1: "ctrl+a", 3: "ctrl+c", 4: "ctrl+d", 5: "ctrl+e", 7: "ctrl+g", 8: "backspace", 9: "tab", 10: "enter", 12: "ctrl+l", 13: "enter", 18: "ctrl+r", 21: "ctrl+u", 127: "backspace"}
 
 // Preserve incomplete UTF-8 and CSI sequences between reads. In bracketed
@@ -300,9 +183,16 @@ func (m *Model) dispatch(ctx context.Context, k string, v viewport) bool {
 	}
 	return m.key(ctx, k)
 }
+func ghostty() bool {
+	return strings.EqualFold(os.Getenv("TERM_PROGRAM"), "ghostty") || os.Getenv("TERM") == "xterm-ghostty"
+}
 func images() bool {
-	program := strings.ToLower(os.Getenv("TERM_PROGRAM") + " " + os.Getenv("TERM"))
-	return os.Getenv("TMUX") == "" && os.Getenv("STY") == "" && (strings.Contains(program, "ghostty") || strings.Contains(program, "kitty"))
+	program := strings.ToLower(os.Getenv("TERM_PROGRAM"))
+	termName := strings.ToLower(os.Getenv("TERM"))
+	if os.Getenv("TMUX") != "" || os.Getenv("STY") != "" || strings.HasPrefix(termName, "screen") || strings.HasPrefix(termName, "tmux") || termName == "dumb" {
+		return false
+	}
+	return ghostty() || program == "kitty" || termName == "xterm-kitty"
 }
 func terminal(ctx context.Context, m *Model, o Options) error {
 	if o.Command != "demo" {
@@ -316,21 +206,37 @@ func terminal(ctx context.Context, m *Model, o Options) error {
 	if lock, err := m.store.viewLock(); err == nil {
 		defer lock.Close()
 	}
+	if os.Getenv("TERM") == "dumb" {
+		stop := context.AfterFunc(ctx, func() { os.Stdin.Close() })
+		defer stop()
+		m.remember()
+		if o.Command == "ask" {
+			m.submit(ctx)
+		}
+		return m.lineMode(ctx, os.Stdin, os.Stdout)
+	}
 	resize := make(chan os.Signal, 1)
-	signal.Notify(resize, syscall.SIGWINCH)
-	defer signal.Stop(resize)
-	state, err := term.MakeRaw(0)
+	stopResize := watchResize(resize)
+	defer stopResize()
+	restoreOutput, err := enableOutput()
+	if err != nil {
+		return err
+	}
+	defer restoreOutput()
+	inputFD := int(os.Stdin.Fd())
+	state, err := term.MakeRaw(inputFD)
 	if err != nil {
 		return err
 	}
 	var displayed, mouse, animate bool
 	var lastDraw time.Time
+	var previous []string
 	defer func() {
 		if displayed {
 			fmt.Print(eraseImage)
 		}
 		fmt.Print(csi + "?2026l" + csi + "?1000l" + csi + "?1006l" + csi + "?2004l" + csi + "?25h" + csi + "?7h" + csi + "?1049l")
-		term.Restore(0, state)
+		term.Restore(inputFD, state)
 	}()
 	fmt.Print(csi + "?1049h" + csi + "?25l" + csi + "?7l" + csi + "?2004h")
 	var c *canvas
@@ -350,27 +256,34 @@ func terminal(ctx context.Context, m *Model, o Options) error {
 		if displayed && !graphical {
 			b.WriteString(eraseImage)
 		}
-		if !displayed || !graphical {
+		if displayed != graphical || (!graphical && previous == nil) {
 			b.WriteString(csi + "2J" + csi + "H")
 		}
 		displayed = graphical
+		p := 1.
+		if !m.still {
+			p = ease(time.Since(m.anim).Seconds() / 1.45)
+		}
+		animate = p < 1 && (m.page == "read" && m.slide().Quiz == nil || graphical && m.page == "compose" && !m.opts.Follow)
 		if graphical {
+			previous = nil
 			if c == nil {
 				c = newCanvas(m)
 			}
-			p := 1.
-			if !m.still {
-				p = ease(time.Since(m.anim).Seconds() / 1.45)
-			}
 			fmt.Fprintf(&b, csi+"%d;%dH", v.y+1, v.x+1)
-			animate = p < 1 && (m.page == "read" || (m.page == "compose" && !m.opts.Follow))
 			b.WriteString(packet(c.render(p), v.w, v.h))
-			lastDraw = time.Now()
 		} else {
 			m.hits = nil
-			b.WriteString(m.text(v.cols, v.rows))
+			lines := strings.Split(m.textFrame(v.cols, v.rows, p), "\r\n")
+			for i, row := range lines {
+				if i >= len(previous) || row != previous[i] {
+					fmt.Fprintf(&b, csi+"%d;1H"+csi+"2K%s", i+1, row)
+				}
+			}
+			previous = lines
 		}
 		b.WriteString(csi + "?2026l")
+		lastDraw = time.Now()
 		_, err := io.WriteString(os.Stdout, b.String())
 		return err
 	}
@@ -437,10 +350,16 @@ func terminal(ctx context.Context, m *Model, o Options) error {
 				displayed = false
 			}
 			v = sizing()
+			previous = nil
 			dirty = true
 		case <-tick.C:
-			dirty = displayed && (animate || (m.pending && time.Since(lastDraw) > 500*time.Millisecond))
+			dirty = animate || (m.pending && time.Since(lastDraw) > 450*time.Millisecond)
 		case <-watch.C:
+			if runtime.GOOS == "windows" && sizing() != v {
+				v = sizing()
+				previous = nil
+				dirty = true
+			}
 			now := stamp()
 			if !m.pending && !now.Equal(prev) {
 				if (m.page == "compose" && len(m.buffer) > 0) || m.page == "field" {
