@@ -44,6 +44,13 @@ func effectText(s Slide, v float64) string {
 	}
 }
 func description(s Slide, step int) string {
+	if len(s.Frames) > 0 {
+		var parts []string
+		for i := range s.Frames {
+			parts = append(parts, s.frameText(i))
+		}
+		return strings.Join(parts, "\n")
+	}
 	if s.Type == "effect" {
 		return effectText(s, s.To)
 	}
@@ -236,24 +243,13 @@ func (c *canvas) diagram(x, y, w, h, p float64) {
 			c.fit(val(i), cx, y+h*.91, 290, 27, tone(i))
 		}
 	case "compare":
-		c.line(x+w/2, y+32, x+w/2, y+h-32, 1, rule)
+		c.line(x+w/2, y+42, x+w/2, y+h-42, 1, rule)
 		for i, l := range s.Labels {
 			cx := at(i)
-			col := tone(i)
-			c.fit(l, cx, y+.19*h, gap-45, 21, ash)
-			for j := 0; j < 7; j++ {
-				theta := phase(i)*math.Pi + float64(j)*.40
-				c.Push()
-				c.RotateAbout(theta, cx, mid-6)
-				c.DrawEllipse(cx, mid-6, h*.19, h*.073)
-				c.SetHexColor(col + "99")
-				c.SetLineWidth(1.35)
-				c.Stroke()
-				c.dot(cx+h*.19, mid-6, 3, col)
-				c.Pop()
-			}
-			c.gem(cx, mid-6, 23, col)
-			c.fit(val(i), cx, y+.855*h, gap-36, 29, col)
+			c.fit(l, cx, mid-h*.16, gap-45, 23, ash)
+			extent := phase(i) * gap * .33
+			c.line(cx-extent, mid, cx+extent, mid, 2, tone(i))
+			c.fit(val(i), cx, mid+h*.23, gap-36, 39, tone(i))
 		}
 	case "bars", "stack":
 		high := 1.e-10

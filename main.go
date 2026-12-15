@@ -167,7 +167,7 @@ func run(ctx context.Context, o Options) error {
 		fmt.Print(usage)
 		return nil
 	case "version":
-		fmt.Println("lore 0.3.0")
+		fmt.Println("lore 0.4.0")
 		return nil
 	case "setup":
 		if len(o.Args) > 0 {
@@ -181,6 +181,14 @@ func run(ctx context.Context, o Options) error {
 	}
 	s := store(root)
 	interactive := term.IsTerminal(int(os.Stdin.Fd())) && term.IsTerminal(int(os.Stdout.Fd()))
+	if interactive && !o.NoOpen && !o.Text && !o.Graphics && !images() && desktopViewer() {
+		switch o.Command {
+		case "", "start", "open", "demo", "ask":
+			if s.ghosttyWindow(os.Args[1:]) {
+				return nil
+			}
+		}
+	}
 	switch o.Command {
 	case "forget":
 		if s.viewing() {
@@ -251,7 +259,7 @@ func run(ctx context.Context, o Options) error {
 				}
 			}
 			if !found {
-				return errors.New("unknown lesson. Try lemonade, vertigo, key or mix")
+				return errors.New("unknown lesson. Try lemonade, repeat, two-spaces, vertigo, key or mix")
 			}
 		}
 	}
@@ -268,6 +276,9 @@ func run(ctx context.Context, o Options) error {
 			for _, slide := range u.Slides {
 				if o.ASCII {
 					fmt.Println("\n" + ascii(clean(slide.Title)))
+					if len(slide.Frames) > 0 {
+						fmt.Println(ascii(description(slide, -1)))
+					}
 					for _, line := range diagramLines(slide, 72, 0, -1, slide.To, 1) {
 						fmt.Println("  " + ascii(strings.TrimRight(line, " ")))
 					}

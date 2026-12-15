@@ -6,64 +6,110 @@
     "slides": [
       {
         "type": "model",
-        "stage": "Receipt",
-        "title": "Three cups. Two different totals.",
-        "visual": "bars",
+        "stage": "The receipt",
+        "nav": "The receipt",
+        "title": "Three cups again. Why a stamp this time?",
+        "visual": "scale",
         "labels": [
-          "Yesterday   3 x $2",
-          "Today       3 x $3"
+          "Three cups"
         ],
-        "values": [
-          6,
-          9
+        "caption": "The gold line is the stamp rule. Spend $8 or more and you earn one.",
+        "frames": [
+          {
+            "action": "Yesterday   ·   $2 a cup",
+            "values": [
+              6
+            ],
+            "note": "Three cups cost $6. You’re $2 short. Today each cup costs one dollar more. Is that enough to cross the line?"
+          },
+          {
+            "action": "Today   ·   $3 a cup",
+            "values": [
+              9
+            ],
+            "note": "That extra dollar shows up three times. The dot travels $3 while the gold line stays put. The same order now earns a stamp."
+          }
         ],
-        "caption": "One cup went from $2 to $3. Order three and that extra dollar shows up three times."
+        "unit": "$",
+        "mark": 8
+      },
+      {
+        "type": "model",
+        "stage": "One more cup",
+        "nav": "One more cup",
+        "title": "Where does the extra dollar land?",
+        "visual": "scale",
+        "labels": [
+          "At $2 a cup",
+          "At $3 a cup"
+        ],
+        "caption": "Each step adds one cup to both orders. The stamp rule stays the same.",
+        "frames": [
+          {
+            "action": "One cup",
+            "values": [
+              2,
+              3
+            ],
+            "note": "The two receipts differ by just $1. Imagine putting a second cup on each counter. How wide will the gap be?"
+          },
+          {
+            "action": "Two cups",
+            "values": [
+              4,
+              6
+            ],
+            "note": "The gap doubled. Neither order earns a stamp yet. Which one will reach the line on the next step?"
+          },
+          {
+            "action": "Three cups",
+            "values": [
+              6,
+              9
+            ],
+            "note": "Only the lower dot made it across. Press Left and Right to see the gap grow by a dollar with each cup."
+          }
+        ],
+        "unit": "$",
+        "mark": 8
       },
       {
         "type": "model",
         "stage": "Rule",
-        "title": "When does the stamp appear?",
+        "nav": "The decision",
+        "title": "What can the stamp machine see?",
         "visual": "route",
         "labels": [
-          "Three cups",
-          "Spend $8 or more?",
-          "Receipt"
+          "Order",
+          "Total",
+          "Spend at least $8?"
         ],
         "values": [
-          "3 x $3",
-          "$9 passes",
-          "Stamp earned"
+          "3 cups at $3",
+          "$9",
+          "Yes"
         ],
-        "caption": "Yesterday the order came to $6. Today it clears the same $8 minimum. Only the price changed."
-      },
-      {
-        "type": "model",
-        "stage": "Count",
-        "title": "What about two cups?",
-        "visual": "tiles",
-        "labels": [
-          "Two cups",
-          "Stamp minimum"
-        ],
-        "values": [
-          6,
-          8
-        ],
-        "caption": "Every square is a dollar. Two cups come up two dollars short."
+        "caption": "Cover the order with your hand. The total alone tells you what the machine will do. Two cups at $3 and three cups at $2 look identical to it."
       },
       {
         "type": "quiz",
         "stage": "Predict",
-        "title": "Four cups at yesterday's price. Stamp or no stamp?",
-        "caption": "Yesterday a cup cost $2. Choose 1 or 2.",
+        "title": "Four cups at yesterday’s price of $2. What’s on the receipt?",
+        "caption": "Pick a number to check your prediction.",
         "quiz": {
-          "question": "Four cups at yesterday's price. Stamp or no stamp?",
+          "question": "Four cups at yesterday’s price of $2. What’s on the receipt?",
           "options": [
-            "Stamp earned",
-            "No stamp"
+            "One stamp",
+            "No stamp",
+            "Four stamps"
+          ],
+          "hints": [
+            "You checked the exact boundary.",
+            "Find $8 on the line. Does “at least” include a total that lands exactly on it?",
+            "Four cups go on one receipt. How many times does the machine check that receipt?"
           ],
           "answer": 0,
-          "explain": "Four cups at $2 make exactly $8. The minimum includes $8 itself."
+          "explain": "Four times $2 is exactly $8. The rule includes the line itself. This case would catch a machine that accidentally checked for more than $8."
         }
       }
     ]
@@ -556,22 +602,45 @@
     "title": "Can asking for a menu save its place?",
     "slides": [
       {
-        "type": "cover",
-        "stage": "Imagine",
-        "title": "Can asking for a menu save its place?",
-        "caption": "Give Jinja room to remember just two prepared designs. A menu and a receipt fill both spaces. A gift card is coming. Which copy will go?",
-        "visual": "route",
+        "type": "model",
+        "stage": "One empty slot",
+        "nav": "One empty slot",
+        "title": "Can reading a menu save it?",
+        "visual": "track",
         "labels": [
-          "Request 1",
-          "Request 2",
-          "Request 3",
-          "Request 4"
+          "Just used",
+          "Used earlier",
+          "Pushed out"
         ],
-        "values": [
-          "Menu",
-          "Receipt",
-          "Receipt",
-          "Gift card"
+        "caption": "Jinja keeps two ready-to-print designs. The last one you used sits on the left.",
+        "frames": [
+          {
+            "action": "Print a menu",
+            "values": [
+              "Menu",
+              "",
+              ""
+            ],
+            "note": "A café prints the same menu all day. Keeping a ready copy saves the work of rebuilding it. There’s room for one more design."
+          },
+          {
+            "action": "Print a receipt",
+            "values": [
+              "Receipt",
+              "Menu",
+              ""
+            ],
+            "note": "Both spaces are full. A gift card is coming. If you had to sacrifice the design you’ve gone longest without, which would you choose?"
+          },
+          {
+            "action": "Print a gift card",
+            "values": [
+              "Gift card",
+              "Receipt",
+              "Menu"
+            ],
+            "note": "Out goes the menu. It looks like the first design in is the first one out. Can we make that guess fail?"
+          }
         ],
         "sources": [
           {
@@ -597,22 +666,45 @@
         ]
       },
       {
-        "type": "predict",
-        "stage": "Predict",
-        "title": "Another receipt",
-        "caption": "The receipt gets a second turn. Which design is in danger when the gift card arrives?",
-        "visual": "route",
+        "type": "model",
+        "stage": "Read it again",
+        "nav": "Read it again",
+        "title": "Change just one request",
+        "visual": "track",
         "labels": [
-          "Request 1",
-          "Request 2",
-          "Request 3",
-          "Request 4"
+          "Just used",
+          "Used earlier",
+          "Pushed out"
         ],
-        "values": [
-          "Menu",
-          "Receipt",
-          "Receipt",
-          "Gift card"
+        "caption": "Jinja keeps two copies. This time someone orders another menu.",
+        "frames": [
+          {
+            "action": "Rewind to the full shelf",
+            "values": [
+              "Receipt",
+              "Menu",
+              ""
+            ],
+            "note": "The menu arrived first. Before the gift card comes, someone asks for the menu again. Watch what a read does."
+          },
+          {
+            "action": "Print the menu again",
+            "values": [
+              "Menu",
+              "Receipt",
+              ""
+            ],
+            "note": "No new design. No extra space. Just reading the menu swapped their places. Which design will leave now?"
+          },
+          {
+            "action": "Print the same gift card",
+            "values": [
+              "Gift card",
+              "Menu",
+              "Receipt"
+            ],
+            "note": "The receipt leaves. The menu is older, but the receipt has gone longer without being used. That single read changed the next eviction."
+          }
         ],
         "sources": [
           {
@@ -638,585 +730,36 @@
         ]
       },
       {
-        "type": "shelf",
-        "stage": "Request 1 of 4",
-        "title": "Another receipt",
-        "caption": "Menu takes a free space. The most recent item sits on the left.",
-        "visual": "stack",
+        "type": "model",
+        "stage": "Rebuild",
+        "nav": "Rebuild",
+        "title": "Did we lose the receipt?",
+        "visual": "track",
         "labels": [
-          "Most recent",
-          "Waiting longest"
+          "Just used",
+          "Used earlier",
+          "Pushed out"
         ],
-        "values": [
-          "Menu",
-          "Empty"
-        ],
-        "sources": [
+        "caption": "The shelf is a cache of ready copies. The original designs live elsewhere.",
+        "frames": [
           {
-            "file": "jinja2/environment.py",
-            "line": 89,
-            "why": "The café can choose a fixed number of spaces for prepared designs. Two is our example."
+            "action": "Look for the receipt",
+            "values": [
+              "Gift card",
+              "Menu",
+              "Receipt"
+            ],
+            "note": "The ready copy is gone. Jinja asks for the receipt design again. Where will it put the fresh copy?"
           },
           {
-            "file": "jinja2/environment.py",
-            "line": 852,
-            "why": "Jinja checks for a prepared copy before going back to the folders."
-          },
-          {
-            "file": "jinja2/utils.py",
-            "line": 429,
-            "why": "Reading a copy moves it to the most recently used end unless it is already there."
-          },
-          {
-            "file": "jinja2/utils.py",
-            "line": 451,
-            "why": "When both spaces are taken, the copy at the opposite end leaves."
+            "action": "Prepare the receipt again",
+            "values": [
+              "Receipt",
+              "Gift card",
+              "Menu"
+            ],
+            "note": "The menu takes the hit. This rule is called least recently used, or LRU. To predict the next loss, find the oldest last use."
           }
-        ]
-      },
-      {
-        "type": "shelf",
-        "stage": "Request 2 of 4",
-        "title": "Another receipt",
-        "caption": "Receipt takes a free space. The most recent item sits on the left.",
-        "visual": "stack",
-        "labels": [
-          "Most recent",
-          "Waiting longest"
-        ],
-        "values": [
-          "Receipt",
-          "Menu"
-        ],
-        "sources": [
-          {
-            "file": "jinja2/environment.py",
-            "line": 89,
-            "why": "The café can choose a fixed number of spaces for prepared designs. Two is our example."
-          },
-          {
-            "file": "jinja2/environment.py",
-            "line": 852,
-            "why": "Jinja checks for a prepared copy before going back to the folders."
-          },
-          {
-            "file": "jinja2/utils.py",
-            "line": 429,
-            "why": "Reading a copy moves it to the most recently used end unless it is already there."
-          },
-          {
-            "file": "jinja2/utils.py",
-            "line": 451,
-            "why": "When both spaces are taken, the copy at the opposite end leaves."
-          }
-        ]
-      },
-      {
-        "type": "shelf",
-        "stage": "Request 3 of 4",
-        "title": "Another receipt",
-        "caption": "Receipt is already here. Using it again makes it the most recent.",
-        "visual": "stack",
-        "labels": [
-          "Most recent",
-          "Waiting longest"
-        ],
-        "values": [
-          "Receipt",
-          "Menu"
-        ],
-        "sources": [
-          {
-            "file": "jinja2/environment.py",
-            "line": 89,
-            "why": "The café can choose a fixed number of spaces for prepared designs. Two is our example."
-          },
-          {
-            "file": "jinja2/environment.py",
-            "line": 852,
-            "why": "Jinja checks for a prepared copy before going back to the folders."
-          },
-          {
-            "file": "jinja2/utils.py",
-            "line": 429,
-            "why": "Reading a copy moves it to the most recently used end unless it is already there."
-          },
-          {
-            "file": "jinja2/utils.py",
-            "line": 451,
-            "why": "When both spaces are taken, the copy at the opposite end leaves."
-          }
-        ]
-      },
-      {
-        "type": "shelf",
-        "stage": "Request 4 of 4",
-        "title": "Another receipt",
-        "caption": "The menu has waited longest. The gift card takes its place.",
-        "visual": "stack",
-        "labels": [
-          "Most recent",
-          "Waiting longest"
-        ],
-        "values": [
-          "Gift card",
-          "Receipt"
-        ],
-        "sources": [
-          {
-            "file": "jinja2/environment.py",
-            "line": 89,
-            "why": "The café can choose a fixed number of spaces for prepared designs. Two is our example."
-          },
-          {
-            "file": "jinja2/environment.py",
-            "line": 852,
-            "why": "Jinja checks for a prepared copy before going back to the folders."
-          },
-          {
-            "file": "jinja2/utils.py",
-            "line": 429,
-            "why": "Reading a copy moves it to the most recently used end unless it is already there."
-          },
-          {
-            "file": "jinja2/utils.py",
-            "line": 451,
-            "why": "When both spaces are taken, the copy at the opposite end leaves."
-          }
-        ]
-      },
-      {
-        "type": "predict",
-        "stage": "Predict",
-        "title": "One extra menu",
-        "caption": "Change the third order to a menu. Will the same design lose its place?",
-        "visual": "route",
-        "labels": [
-          "Request 1",
-          "Request 2",
-          "Request 3",
-          "Request 4"
-        ],
-        "values": [
-          "Menu",
-          "Receipt",
-          "Menu",
-          "Gift card"
-        ],
-        "sources": [
-          {
-            "file": "jinja2/environment.py",
-            "line": 89,
-            "why": "The café can choose a fixed number of spaces for prepared designs. Two is our example."
-          },
-          {
-            "file": "jinja2/environment.py",
-            "line": 852,
-            "why": "Jinja checks for a prepared copy before going back to the folders."
-          },
-          {
-            "file": "jinja2/utils.py",
-            "line": 429,
-            "why": "Reading a copy moves it to the most recently used end unless it is already there."
-          },
-          {
-            "file": "jinja2/utils.py",
-            "line": 451,
-            "why": "When both spaces are taken, the copy at the opposite end leaves."
-          }
-        ]
-      },
-      {
-        "type": "shelf",
-        "stage": "Request 1 of 4",
-        "title": "One extra menu",
-        "caption": "Menu takes a free space. The most recent item sits on the left.",
-        "visual": "stack",
-        "labels": [
-          "Most recent",
-          "Waiting longest"
-        ],
-        "values": [
-          "Menu",
-          "Empty"
-        ],
-        "sources": [
-          {
-            "file": "jinja2/environment.py",
-            "line": 89,
-            "why": "The café can choose a fixed number of spaces for prepared designs. Two is our example."
-          },
-          {
-            "file": "jinja2/environment.py",
-            "line": 852,
-            "why": "Jinja checks for a prepared copy before going back to the folders."
-          },
-          {
-            "file": "jinja2/utils.py",
-            "line": 429,
-            "why": "Reading a copy moves it to the most recently used end unless it is already there."
-          },
-          {
-            "file": "jinja2/utils.py",
-            "line": 451,
-            "why": "When both spaces are taken, the copy at the opposite end leaves."
-          }
-        ]
-      },
-      {
-        "type": "shelf",
-        "stage": "Request 2 of 4",
-        "title": "One extra menu",
-        "caption": "Receipt takes a free space. The most recent item sits on the left.",
-        "visual": "stack",
-        "labels": [
-          "Most recent",
-          "Waiting longest"
-        ],
-        "values": [
-          "Receipt",
-          "Menu"
-        ],
-        "sources": [
-          {
-            "file": "jinja2/environment.py",
-            "line": 89,
-            "why": "The café can choose a fixed number of spaces for prepared designs. Two is our example."
-          },
-          {
-            "file": "jinja2/environment.py",
-            "line": 852,
-            "why": "Jinja checks for a prepared copy before going back to the folders."
-          },
-          {
-            "file": "jinja2/utils.py",
-            "line": 429,
-            "why": "Reading a copy moves it to the most recently used end unless it is already there."
-          },
-          {
-            "file": "jinja2/utils.py",
-            "line": 451,
-            "why": "When both spaces are taken, the copy at the opposite end leaves."
-          }
-        ]
-      },
-      {
-        "type": "shelf",
-        "stage": "Request 3 of 4",
-        "title": "One extra menu",
-        "caption": "Menu is already here. Using it again makes it the most recent.",
-        "visual": "stack",
-        "labels": [
-          "Most recent",
-          "Waiting longest"
-        ],
-        "values": [
-          "Menu",
-          "Receipt"
-        ],
-        "sources": [
-          {
-            "file": "jinja2/environment.py",
-            "line": 89,
-            "why": "The café can choose a fixed number of spaces for prepared designs. Two is our example."
-          },
-          {
-            "file": "jinja2/environment.py",
-            "line": 852,
-            "why": "Jinja checks for a prepared copy before going back to the folders."
-          },
-          {
-            "file": "jinja2/utils.py",
-            "line": 429,
-            "why": "Reading a copy moves it to the most recently used end unless it is already there."
-          },
-          {
-            "file": "jinja2/utils.py",
-            "line": 451,
-            "why": "When both spaces are taken, the copy at the opposite end leaves."
-          }
-        ]
-      },
-      {
-        "type": "shelf",
-        "stage": "Request 4 of 4",
-        "title": "One extra menu",
-        "caption": "One tiny change saves the menu. Using it again makes the receipt the copy that has waited longest.",
-        "visual": "stack",
-        "labels": [
-          "Most recent",
-          "Waiting longest"
-        ],
-        "values": [
-          "Gift card",
-          "Menu"
-        ],
-        "sources": [
-          {
-            "file": "jinja2/environment.py",
-            "line": 89,
-            "why": "The café can choose a fixed number of spaces for prepared designs. Two is our example."
-          },
-          {
-            "file": "jinja2/environment.py",
-            "line": 852,
-            "why": "Jinja checks for a prepared copy before going back to the folders."
-          },
-          {
-            "file": "jinja2/utils.py",
-            "line": 429,
-            "why": "Reading a copy moves it to the most recently used end unless it is already there."
-          },
-          {
-            "file": "jinja2/utils.py",
-            "line": 451,
-            "why": "When both spaces are taken, the copy at the opposite end leaves."
-          }
-        ]
-      },
-      {
-        "type": "predict",
-        "stage": "Predict",
-        "title": "Fetch the receipt again",
-        "caption": "A customer wants another receipt. What has to make room this time?",
-        "visual": "route",
-        "labels": [
-          "Request 1",
-          "Request 2",
-          "Request 3",
-          "Request 4",
-          "Request 5"
-        ],
-        "values": [
-          "Menu",
-          "Receipt",
-          "Menu",
-          "Gift card",
-          "Receipt"
-        ],
-        "sources": [
-          {
-            "file": "jinja2/environment.py",
-            "line": 89,
-            "why": "The café can choose a fixed number of spaces for prepared designs. Two is our example."
-          },
-          {
-            "file": "jinja2/environment.py",
-            "line": 852,
-            "why": "Jinja checks for a prepared copy before going back to the folders."
-          },
-          {
-            "file": "jinja2/utils.py",
-            "line": 429,
-            "why": "Reading a copy moves it to the most recently used end unless it is already there."
-          },
-          {
-            "file": "jinja2/utils.py",
-            "line": 451,
-            "why": "When both spaces are taken, the copy at the opposite end leaves."
-          }
-        ]
-      },
-      {
-        "type": "shelf",
-        "stage": "Request 1 of 5",
-        "title": "Fetch the receipt again",
-        "caption": "Menu takes a free space. The most recent item sits on the left.",
-        "visual": "stack",
-        "labels": [
-          "Most recent",
-          "Waiting longest"
-        ],
-        "values": [
-          "Menu",
-          "Empty"
-        ],
-        "sources": [
-          {
-            "file": "jinja2/environment.py",
-            "line": 89,
-            "why": "The café can choose a fixed number of spaces for prepared designs. Two is our example."
-          },
-          {
-            "file": "jinja2/environment.py",
-            "line": 852,
-            "why": "Jinja checks for a prepared copy before going back to the folders."
-          },
-          {
-            "file": "jinja2/utils.py",
-            "line": 429,
-            "why": "Reading a copy moves it to the most recently used end unless it is already there."
-          },
-          {
-            "file": "jinja2/utils.py",
-            "line": 451,
-            "why": "When both spaces are taken, the copy at the opposite end leaves."
-          }
-        ]
-      },
-      {
-        "type": "shelf",
-        "stage": "Request 2 of 5",
-        "title": "Fetch the receipt again",
-        "caption": "Receipt takes a free space. The most recent item sits on the left.",
-        "visual": "stack",
-        "labels": [
-          "Most recent",
-          "Waiting longest"
-        ],
-        "values": [
-          "Receipt",
-          "Menu"
-        ],
-        "sources": [
-          {
-            "file": "jinja2/environment.py",
-            "line": 89,
-            "why": "The café can choose a fixed number of spaces for prepared designs. Two is our example."
-          },
-          {
-            "file": "jinja2/environment.py",
-            "line": 852,
-            "why": "Jinja checks for a prepared copy before going back to the folders."
-          },
-          {
-            "file": "jinja2/utils.py",
-            "line": 429,
-            "why": "Reading a copy moves it to the most recently used end unless it is already there."
-          },
-          {
-            "file": "jinja2/utils.py",
-            "line": 451,
-            "why": "When both spaces are taken, the copy at the opposite end leaves."
-          }
-        ]
-      },
-      {
-        "type": "shelf",
-        "stage": "Request 3 of 5",
-        "title": "Fetch the receipt again",
-        "caption": "Menu is already here. Using it again makes it the most recent.",
-        "visual": "stack",
-        "labels": [
-          "Most recent",
-          "Waiting longest"
-        ],
-        "values": [
-          "Menu",
-          "Receipt"
-        ],
-        "sources": [
-          {
-            "file": "jinja2/environment.py",
-            "line": 89,
-            "why": "The café can choose a fixed number of spaces for prepared designs. Two is our example."
-          },
-          {
-            "file": "jinja2/environment.py",
-            "line": 852,
-            "why": "Jinja checks for a prepared copy before going back to the folders."
-          },
-          {
-            "file": "jinja2/utils.py",
-            "line": 429,
-            "why": "Reading a copy moves it to the most recently used end unless it is already there."
-          },
-          {
-            "file": "jinja2/utils.py",
-            "line": 451,
-            "why": "When both spaces are taken, the copy at the opposite end leaves."
-          }
-        ]
-      },
-      {
-        "type": "shelf",
-        "stage": "Request 4 of 5",
-        "title": "Fetch the receipt again",
-        "caption": "Receipt leaves to make room for Gift card.",
-        "visual": "stack",
-        "labels": [
-          "Most recent",
-          "Waiting longest"
-        ],
-        "values": [
-          "Gift card",
-          "Menu"
-        ],
-        "sources": [
-          {
-            "file": "jinja2/environment.py",
-            "line": 89,
-            "why": "The café can choose a fixed number of spaces for prepared designs. Two is our example."
-          },
-          {
-            "file": "jinja2/environment.py",
-            "line": 852,
-            "why": "Jinja checks for a prepared copy before going back to the folders."
-          },
-          {
-            "file": "jinja2/utils.py",
-            "line": 429,
-            "why": "Reading a copy moves it to the most recently used end unless it is already there."
-          },
-          {
-            "file": "jinja2/utils.py",
-            "line": 451,
-            "why": "When both spaces are taken, the copy at the opposite end leaves."
-          }
-        ]
-      },
-      {
-        "type": "shelf",
-        "stage": "Request 5 of 5",
-        "title": "Fetch the receipt again",
-        "caption": "The receipt still exists in its folder. Preparing it again now costs the menu its space.",
-        "visual": "stack",
-        "labels": [
-          "Most recent",
-          "Waiting longest"
-        ],
-        "values": [
-          "Receipt",
-          "Gift card"
-        ],
-        "sources": [
-          {
-            "file": "jinja2/environment.py",
-            "line": 89,
-            "why": "The café can choose a fixed number of spaces for prepared designs. Two is our example."
-          },
-          {
-            "file": "jinja2/environment.py",
-            "line": 852,
-            "why": "Jinja checks for a prepared copy before going back to the folders."
-          },
-          {
-            "file": "jinja2/utils.py",
-            "line": 429,
-            "why": "Reading a copy moves it to the most recently used end unless it is already there."
-          },
-          {
-            "file": "jinja2/utils.py",
-            "line": 451,
-            "why": "When both spaces are taken, the copy at the opposite end leaves."
-          }
-        ]
-      },
-      {
-        "type": "compare",
-        "stage": "Compare",
-        "title": "What changed?",
-        "caption": "Each order asks Jinja for a design by name. Asking again moves that copy to the front. When both spaces are full, the copy nobody has asked for in the longest time goes.",
-        "visual": "stack",
-        "labels": [
-          "Another receipt",
-          "One extra menu",
-          "Fetch the receipt again"
-        ],
-        "values": [
-          "Gift card + Receipt",
-          "Gift card + Menu",
-          "Receipt + Gift card"
         ],
         "sources": [
           {
@@ -1243,19 +786,46 @@
       },
       {
         "type": "quiz",
-        "stage": "Try it",
-        "title": "Two spaces again. You ask for a menu three times, then a receipt, then a gift card. Which design must be fetched again if you ask for it next?",
-        "caption": "Choose a numbered answer to test your prediction.",
+        "stage": "Predict",
+        "title": "Print three menus, then a receipt, then a gift card. Which copy is gone?",
+        "caption": "Pick a number to check your prediction.",
         "quiz": {
-          "question": "Two spaces again. You ask for a menu three times, then a receipt, then a gift card. Which design must be fetched again if you ask for it next?",
+          "question": "Print three menus, then a receipt, then a gift card. Which copy is gone?",
           "options": [
             "Menu",
             "Receipt",
             "Gift card"
           ],
+          "hints": [
+            "You tracked last use.",
+            "Imagine stopping just before the gift card. Which of the two designs did you use most recently?",
+            "The gift card needs space. Which design gives it up before the card moves in?"
+          ],
           "answer": 0,
-          "explain": "The menu was popular, but both other designs were used more recently. The gift card pushed it out."
-        }
+          "explain": "Menu. Three early visits still leave the menu behind the receipt in recency. Try moving just the last menu request after the receipt. Now the receipt would go."
+        },
+        "sources": [
+          {
+            "file": "jinja2/environment.py",
+            "line": 89,
+            "why": "The café can choose a fixed number of spaces for prepared designs. Two is our example."
+          },
+          {
+            "file": "jinja2/environment.py",
+            "line": 852,
+            "why": "Jinja checks for a prepared copy before going back to the folders."
+          },
+          {
+            "file": "jinja2/utils.py",
+            "line": 429,
+            "why": "Reading a copy moves it to the most recently used end unless it is already there."
+          },
+          {
+            "file": "jinja2/utils.py",
+            "line": 451,
+            "why": "When both spaces are taken, the copy at the opposite end leaves."
+          }
+        ]
       }
     ]
   },
@@ -3586,5 +3156,221 @@
         }
       }
     ]
+  },
+  {
+    "title": "The song before the first song",
+    "slides": [
+      {
+        "frames": [
+          {
+            "action": "Start the playlist",
+            "values": [
+              "Playing",
+              "",
+              ""
+            ],
+            "note": "Your finger is on the first song. There’s nothing to its left. Where can you go if you step back once?"
+          },
+          {
+            "action": "Skip backward once",
+            "values": [
+              "",
+              "",
+              "Playing"
+            ],
+            "note": "Wind! It looks like you jumped two places to the right. What would the list have to look like for that trip to be one short step?"
+          }
+        ],
+        "type": "model",
+        "title": "Rain is playing. You hit Previous.",
+        "caption": "Imagine three songs on repeat. They play in order from left to right.",
+        "nav": "The puzzle",
+        "stage": "The puzzle",
+        "visual": "track",
+        "labels": [
+          "Rain",
+          "Sun",
+          "Wind"
+        ],
+        "sources": [
+          {
+            "file": "src/container/ring/ring.go",
+            "line": 9
+          },
+          {
+            "file": "src/container/ring/ring.go",
+            "line": 32
+          },
+          {
+            "file": "src/container/ring/ring.go",
+            "line": 37
+          }
+        ]
+      },
+      {
+        "title": "Bring the ends together",
+        "stage": "Join the ends",
+        "nav": "Join the ends",
+        "type": "model",
+        "caption": "Go’s ring connects the last position to the first in both directions.",
+        "labels": [
+          "Rain",
+          "Sun",
+          "Wind"
+        ],
+        "visual": "ring",
+        "frames": [
+          {
+            "action": "Bend the playlist into a loop",
+            "values": [
+              "Playing",
+              "",
+              ""
+            ],
+            "note": "The songs stayed in order. Trace the gold curve with your eye. Now Wind is right next to Rain. Try that backward skip again."
+          },
+          {
+            "action": "Step back from Rain",
+            "values": [
+              "",
+              "",
+              "Playing"
+            ],
+            "note": "One short hop. Each song remembers its two neighbors. Asking for the previous song follows one link, however long the playlist gets."
+          },
+          {
+            "action": "Undo the skip",
+            "values": [
+              "Playing",
+              "",
+              ""
+            ],
+            "note": "A second link points the other way, from Wind forward to Rain. You never have to count the other songs."
+          }
+        ],
+        "sources": [
+          {
+            "file": "src/container/ring/ring.go",
+            "line": 14
+          },
+          {
+            "file": "src/container/ring/ring.go",
+            "line": 37
+          },
+          {
+            "file": "src/container/ring/ring.go",
+            "line": 49
+          },
+          {
+            "file": "src/container/ring/ring.go",
+            "line": 71
+          }
+        ]
+      },
+      {
+        "title": "Which song is really first?",
+        "stage": "Change the start",
+        "nav": "Change the start",
+        "type": "model",
+        "caption": "On a ring, the start is a choice you make. The connections stay the same.",
+        "labels": [
+          "Rain",
+          "Sun",
+          "Wind"
+        ],
+        "visual": "ring",
+        "frames": [
+          {
+            "action": "Start on Sun instead",
+            "values": [
+              "",
+              "Playing",
+              ""
+            ],
+            "note": "Imagine cutting the loop just before Sun. Read it clockwise. Which song would end up last on your new list?"
+          },
+          {
+            "action": "Take one step back",
+            "values": [
+              "Playing",
+              "",
+              ""
+            ],
+            "note": "Rain would be last. A moment ago it was first. The previous song depends on where you start, even though no songs moved."
+          },
+          {
+            "action": "Take another step back",
+            "values": [
+              "",
+              "",
+              "Playing"
+            ],
+            "note": "Wind again. Go’s ring only knows how the positions connect. Turning those positions into music is the player’s job."
+          }
+        ],
+        "sources": [
+          {
+            "file": "src/container/ring/ring.go",
+            "line": 14
+          },
+          {
+            "file": "src/container/ring/ring.go",
+            "line": 37
+          },
+          {
+            "file": "src/container/ring/ring.go",
+            "line": 49
+          },
+          {
+            "file": "src/container/ring/ring.go",
+            "line": 71
+          }
+        ]
+      },
+      {
+        "type": "quiz",
+        "title": "Now four songs repeat in order — Rain, Sun, Wind, Snow. You start on Sun and skip backward twice. Where do you land?",
+        "caption": "Make a prediction. Choose a number to check your reasoning.",
+        "stage": "Predict",
+        "sources": [
+          {
+            "file": "src/container/ring/ring.go",
+            "line": 9
+          },
+          {
+            "file": "src/container/ring/ring.go",
+            "line": 49
+          },
+          {
+            "file": "src/container/ring/ring.go",
+            "line": 71
+          }
+        ],
+        "quiz": {
+          "hints": [
+            "Rain is where the first skip takes you. What happens when you take the second?",
+            "Look at the new order. Which song now leads straight into Rain when the music repeats?",
+            "You followed both backward arrows, including the one that closes the new circle.",
+            "Trace one backward step from Sun with your finger. Would another backward step undo that move?"
+          ],
+          "question": "Now four songs repeat in order — Rain, Sun, Wind, Snow. You start on Sun and skip backward twice. Where do you land?",
+          "options": [
+            "Rain",
+            "Wind",
+            "Snow",
+            "Sun"
+          ],
+          "answer": 2,
+          "explain": "The first skip takes you from Sun to Rain. Snow now plays just before Rain when the songs repeat, so Rain’s backward link takes you to Snow. First is just where you chose to start reading the circle."
+        }
+      }
+    ],
+    "next": [
+      "What happens if there’s only one song on repeat?",
+      "How could you slip a new song between Rain and Sun?",
+      "How can you count every song if the ring has no end?"
+    ],
+    "id": "repeat",
+    "project": "Go · container/ring"
   }
 ]

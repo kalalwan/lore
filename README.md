@@ -1,6 +1,8 @@
 # Lore
 
-Ask how your project works. Follow the answer through animated diagrams in your terminal, make a prediction, and ask a follow-up from any slide.
+Ask your coding agent how a project works. Lore turns the answer into a self-paced visual lesson in [Ghostty](https://ghostty.org/). Follow one object, change a condition, then predict what happens next.
+
+![A line of songs bends into a loop. The marker crosses the join from the first song to the last.](docs/images/repeat.gif)
 
 ## Install once
 
@@ -25,18 +27,19 @@ On native Windows, use a modern Windows console and Go 1.24 or newer. In a check
 ## Try it without an account
 
 ```sh
-lore demo --lesson lemonade
+lore demo --lesson repeat
 ```
 
-Yesterday, three cups of lemonade cost $6. Today, the same order earns a stamp. Step through the receipts with **Left** and **Right**. Try **R** to replay, **[** and **]** to adjust the diagram, and **M** to explore more examples.
+Start on the first song of a repeating playlist. What happens if you skip **backward**? Press **Right** to try it. Watch the ends of the list meet and take the same step again. **Left** undoes the step. **R** replays the motion.
 
-```text
-     Three cups            Spend $8 or more?              Receipt
-         (1)          -->          (2)          -->         (3)
-       3 x $3                  $9 passes               Stamp earned
-```
+Two more experiments run offline.
 
-The same lessons run in regular terminals, editor panes, SSH sessions and multiplexers. Ghostty and Kitty can also display the embedded graphics.
+| Command | Puzzle |
+| --- | --- |
+| `lore demo --lesson two-spaces` | Can reading a menu change which design Jinja throws out next? |
+| `lore demo --lesson lemonade` | Why does the same order now earn a stamp? Follow both receipts past a fixed $8 line. |
+
+For the full visual experience install Ghostty and run Lore there. On a local desktop, Lore can also open an installed Ghostty from a regular terminal. While your agent builds a lesson, a compact ASCII display shows the question, current task and elapsed time. Graphics return when the lesson is ready. The slides have captions and wait for you to advance.
 
 ![Lore in graphics mode with a project question, a suggested commit walkthrough and a saved lesson](docs/images/ask.png)
 
@@ -69,18 +72,18 @@ lore ask --base origin/main "What does this branch change?"
 lore ask --follow "Explain it with smaller numbers"
 ```
 
-![An animated lesson about the stamp rule with clickable slide navigation, captions and follow-up prompts](docs/images/lesson.png)
+![Two price changes traced on the same scale against the stamp rule](docs/images/price.png)
 
 | During a lesson | Action |
 | --- | --- |
-| Left / Right or Space | Step through slides at your own pace |
+| Left / Right or Space | Advance through each experiment and then move between slides |
 | Up / Down or M | Change chapters or open the lesson list |
-| / | Ask from this slide, with your prediction attached |
+| / | Ask from this slide, with your current step and prediction attached |
 | S / F / E | Draft a simpler explanation, a first-principles question or an edge case |
-| B | Return to the slide and answer where you branched off |
+| B | Return to the step and answer where you branched off |
 | A / T | Inspect source locations or read the transcript |
 | R or [ and ] | Replay the animation or adjust a step |
-| 1–4 | Test a prediction |
+| 1–4 | Test a prediction and use the hint to try again |
 | N / ? / Q | New question, keyboard guide or quit |
 
 ![The follow-up editor keeps the slide in sight and offers questions written by your agent](docs/images/follow.png)
@@ -89,11 +92,12 @@ lore ask --follow "Explain it with smaller numbers"
 
 ## Display modes
 
-`lore demo` includes 14 lessons and 110 slides. Try `lore demo --lesson vertigo` for a dolly zoom, `--lesson key` for green-screen compositing or `--lesson mix` for a crossfade. The examples run locally and require no account.
+`lore demo` includes 15 lessons and 99 slides. Try `lore demo --lesson vertigo` for a dolly zoom, `--lesson key` for green-screen compositing or `--lesson mix` for a crossfade. The examples run locally and require no account.
 
 | Environment or option | What to expect |
 | --- | --- |
-| Ordinary terminal, SSH, tmux or screen | Animated character diagrams, your own terminal font, keyboard navigation and automatic resize. Use Page Up / Page Down for overflow. |
+| SSH, tmux, screen or a terminal without an available graphics viewer | Animated character diagrams, your own terminal font, keyboard navigation and automatic resize. Use Page Up / Page Down for overflow. |
+| Regular desktop terminal | Opens an installed Ghostty on macOS or graphical Linux. `LORE_NO_OPEN=1` keeps Lore in the current terminal. |
 | Ghostty or Kitty | Graphics and mouse controls where space permits. **Ctrl+G** switches views. Use `--graphics` to explicitly request Kitty image support. |
 | `lore --text` | Character diagrams with Unicode text in the language of your lesson. |
 | `lore --ascii` | Printable ASCII art and labels. Symbols are approximated and unsupported letters become question marks. |
@@ -111,4 +115,4 @@ go vet ./...
 CGO_ENABLED=0 go build -o lore .
 ```
 
-The implementation is in the root Go package. See [scope.go](scope.go) for Git evidence, [lesson.go](lesson.go) for validation and history, [agent.go](agent.go) for CLI turns, and [model.go](model.go) for the interaction model. [terminal.go](terminal.go) handles input and graphics transport. [canvas.go](canvas.go) and [diagram.go](diagram.go) draw the interface and animations.
+The implementation is in the root Go package. See [scope.go](scope.go) for Git evidence, [lesson.go](lesson.go) for validation and history, [agent.go](agent.go) for CLI turns, and [model.go](model.go) for the interaction model. [terminal.go](terminal.go) handles input and graphics transport. [canvas.go](canvas.go) and [diagram.go](diagram.go) draw the interface and animations. [experiment.go](experiment.go) and [ring.go](ring.go) render the reversible steps described in the [agent instructions](assets/teacher.txt).

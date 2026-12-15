@@ -13,7 +13,6 @@ import (
 	"path/filepath"
 	"reflect"
 	"strings"
-
 	"unicode"
 	"unicode/utf8"
 )
@@ -25,12 +24,16 @@ var contract string
 var examples []byte
 
 type Quiz struct {
+	Hints    []string `json:"hints,omitempty"`
 	Question string   `json:"question"`
 	Options  []string `json:"options"`
 	Answer   *int     `json:"answer"`
 	Explain  string   `json:"explain"`
 }
 type Slide struct {
+	Frames  []Frame  `json:"frames,omitempty"`
+	Mark    *float64 `json:"mark,omitempty"`
+	Unit    string   `json:"unit,omitempty"`
 	Type    string   `json:"type"`
 	Title   string   `json:"title"`
 	Caption string   `json:"caption"`
@@ -57,6 +60,7 @@ type Lesson struct {
 	Links   []string `json:"links,omitempty"`
 }
 type Cursor struct {
+	Frame   int    `json:"frame,omitempty"`
 	Version string `json:"version,omitempty"`
 	ID      string `json:"id"`
 	Index   int    `json:"index"`
@@ -121,6 +125,17 @@ func texts(a []string, lo, hi, n int) bool {
 	}
 	return true
 }
+func duplicate(items []string) bool {
+	seen := map[string]bool{}
+	for _, v := range items {
+		key := strings.ToLower(clean(v))
+		if seen[key] {
+			return true
+		}
+		seen[key] = true
+	}
+	return false
+}
 func validate(raw []byte, j Job) ([]Lesson, error) {
 	if len(raw) > 140000 {
 		return nil, errors.New("response exceeds 140 KB")
@@ -134,7 +149,7 @@ func validate(raw []byte, j Job) ([]Lesson, error) {
 	if json.Unmarshal(raw, &plan) != nil || len(plan.Lessons) < 1 || len(plan.Lessons) > 6 {
 		return nil, errors.New("expected a JSON object with 1–6 lessons")
 	}
-	stages := map[string]string{"route": "Trace", "fork": "Decision", "compare": "Compare", "stack": "State", "bars": "Measure", "tiles": "Count"}
+	stages := map[string]string{"ring": "Cycle", "scale": "Experiment", "track": "Trace", "route": "Trace", "fork": "Decision", "compare": "Compare", "stack": "State", "bars": "Measure", "tiles": "Count"}
 	for i, l := range plan.Lessons {
 		if !valid(l.Title, 80) || len(l.Slides) < 2 || len(l.Slides) > 7 || !texts(l.Next, 1, 3, 150) {
 			return nil, fmt.Errorf("lesson %d needs a title, 2–7 slides and 1–3 next questions", i+1)
@@ -143,6 +158,13 @@ func validate(raw []byte, j Job) ([]Lesson, error) {
 		if q == nil || !valid(q.Question, 150) || !valid(q.Explain, 420) || !texts(q.Options, 2, 4, 150) || q.Answer == nil || *q.Answer < 0 || *q.Answer >= len(q.Options) {
 			return nil, fmt.Errorf("lesson %d needs quiz question, options, zero-based answer and explain", i+1)
 		}
+		if len(q.Hints) > 0 && !texts(q.Hints, len(q.Options), len(q.Options), 165) {
+			return nil, fmt.Errorf("lesson %d needs one short hint per option", i+1)
+		}
+		if duplicate(q.Options) {
+			return nil, fmt.Errorf("lesson %d needs distinct quiz options", i+1)
+		}
+		var titles []string
 		var refs []Source
 		changed := false
 		for k, s := range l.Slides {
@@ -153,7 +175,17 @@ func validate(raw []byte, j Job) ([]Lesson, error) {
 			if !valid(s.Title, 80) || !valid(s.Caption, 420) {
 				return fail("check title and caption length")
 			}
-			if stages[s.Visual] == "" || !texts(s.Labels, 2, 5, 32) || len(s.Values) != n {
+			titles = append(titles, s.Title)
+			if duplicate(titles) {
+				return fail("give each slide a distinct teaching point and title")
+			}
+			if len(s.Frames) > 0 && len(q.Hints) == 0 {
+				return fail("include a quiz hint for each prediction option")
+			}
+			if reason := checkFrames(s); reason != "" {
+				return fail(reason)
+			}
+			if stages[s.Visual] == "" || len(s.Frames) == 0 && (!texts(s.Labels, 2, 5, 32) || len(s.Values) != n) {
 				return fail("check visual, labels and matching values")
 			}
 			switch s.Visual {
@@ -328,12 +360,19 @@ func (s Store) prepare(ctx context.Context, o Options, at *Cursor, native bool) 
 		}
 		slide := u.Slides[at.Index]
 		prior := map[string]any{"chapter": u.Title, "slide": slide, "scope": u.Turn.Scope}
+		if at.Frame >= 0 && at.Frame < len(slide.Frames) {
+			prior["currentFrame"] = slide.Frames[at.Frame]
+			prior["stepNumber"] = at.Frame + 1
+		}
 		if slide.Quiz != nil && at.Picked != nil && *at.Picked >= 0 && *at.Picked < len(slide.Quiz.Options) {
 			prior["selected"] = slide.Quiz.Options[*at.Picked]
 		}
 		var covered, questions []string
 		for _, prev := range u.Slides[:at.Index] {
 			covered = append(covered, prev.Caption)
+			if n := len(prev.Frames); n > 0 {
+				covered = append(covered, prev.Frames[n-1].Note)
+			}
 		}
 		for turn := u.Turn; turn != nil && len(questions) < 6; {
 			questions = append([]string{turn.Question}, questions...)

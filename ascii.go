@@ -59,7 +59,7 @@ func diagramLines(s Slide, w, step, picked int, value, p float64) []string {
 		return rows
 	}
 	n := len(s.Labels)
-	if n < 2 || n != len(s.Values) {
+	if n == 0 || (n < 2 && s.Visual != "scale") || n != len(s.Values) {
 		return nil
 	}
 	labels := make([]string, n)
@@ -77,6 +77,9 @@ func diagramLines(s Slide, w, step, picked int, value, p float64) []string {
 		labels[i] = clean(l)
 		longest = max(longest, runewidth.StringWidth(labels[i]))
 		values[i] = clean(fmt.Sprint(s.Values[i]))
+		if s.Visual == "scale" {
+			values[i] = s.formatValue(number(s.Values[i]))
+		}
 		if hide(i) || phase(i) < .18 {
 			values[i] = "?"
 		}
@@ -154,12 +157,15 @@ func diagramLines(s Slide, w, step, picked int, value, p float64) []string {
 			rows = append(rows, row(strings.Repeat("-", int(phase(0)*float64(pair-2))), strings.Repeat("-", int(phase(1)*float64(pair-2)))))
 		}
 		return append(rows, row(values[0], values[1]))
-	case "bars":
+	case "bars", "scale":
 		high := 0.
+		if s.Visual == "scale" {
+			high = s.limit()
+		}
 		digits := 1
-		for _, v := range s.Values {
+		for i, v := range s.Values {
 			high = max(high, number(v))
-			digits = max(digits, len(fmt.Sprint(v)))
+			digits = max(digits, runewidth.StringWidth(values[i]))
 		}
 		bar := w - longest - digits - 5
 		if bar >= 4 {

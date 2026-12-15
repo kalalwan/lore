@@ -6,7 +6,6 @@ import (
 	"image"
 	"math"
 	"strings"
-	"time"
 
 	"github.com/fogleman/gg"
 	"golang.org/x/image/font"
@@ -157,7 +156,9 @@ func (c *canvas) header(agent string) {
 	c.label("lore", 91, 44, 94, 32, "medium", snow)
 	c.label("/", 174, 42, 35, 23, "mono", faint)
 	name := c.m.name()
-	if c.m.branch != "" {
+	if c.m.demoing {
+		name = c.m.current().Project
+	} else if c.m.branch != "" {
 		name += "   /   " + c.m.branch
 	}
 	c.label(name, 204, 41, 866, 20, "medium", ash)
@@ -259,17 +260,6 @@ func (c *canvas) compose(p float64) {
 		c.label("What do you want", 78, 206, 769, 63, "medium", snow)
 		c.label("to understand?", 78, 278, 769, 63, "medium", snow)
 	}
-	if m.pending {
-		c.box(80, 346, 1184, 136, 12, panel)
-		c.label(string(m.buffer), 106, 398, 1115, 24, "medium", snow)
-		sec := time.Since(m.started).Seconds()
-		for i := 0; i < 4; i++ {
-			c.dot(110+float64(i*12), 445, 3+1.6*math.Sin(sec*5-float64(i)), fire)
-		}
-		c.label(fmt.Sprintf("%s    /    %.0fs", m.status.get(), sec), 169, 452, 990, 19, "mono", fire)
-		c.footer(action{"Esc Cancel request", "esc"})
-		return
-	}
 	c.editor(80, 346, 1184)
 	if m.page == "field" {
 		c.footer(action{"Esc Back", "esc"})
@@ -320,6 +310,25 @@ func (c *canvas) read(p float64) {
 	s := m.slide()
 	u := m.current()
 	c.header(u.Turn.Agent)
+	if len(s.Frames) > 0 {
+		c.label(fmt.Sprintf("%02d / %02d   %s", m.index+1, len(u.Slides), u.Title), 62, 107, 925, 18, "mono", fire)
+		c.button("Lessons   M", "m", 996, 78, 148, false)
+		c.button("Sources   A", "a", 1144, 78, 146, false)
+		c.fit(s.Title, 672, 149, 1210, 36, snow)
+		c.experiment(s, p)
+		c.para(s.Caption, 76, 704, 1175, 20, ash, 2)
+		items := []action{{"Left Back", "left"}, {"Right Next", "right"}, {"R Replay", "r"}}
+		if m.demoing {
+			items = append(items, action{"N My project", "n"})
+		} else {
+			items = append(items, action{"/ Ask", "/"}, action{"S Simpler", "s"}, action{"F Basics", "f"})
+			if u.Turn.Parent != nil {
+				items = append(items, action{"B Return", "b"})
+			}
+		}
+		c.footer(append(items, action{"? Keys", "?"}, action{"Q Quit", "q"})...)
+		return
+	}
 	c.line(352, 97, 352, 724, 1, rule)
 	scope := u.Turn.Scope.Label
 	if m.demoing {
@@ -398,7 +407,7 @@ func (c *canvas) read(p float64) {
 	}
 	items := []action{{"Left Back", "left"}, {"Right Next", "right"}, {"R Replay", "r"}, {"[] Adjust", "]"}, {"N New", "n"}, {"? Keys", "?"}, {"Q Quit", "q"}}
 	if s.Quiz != nil {
-		items[3] = action{"1–4 Predict", "1"}
+		items[3] = action{fmt.Sprintf("1–%d Predict", len(s.Quiz.Options)), "1"}
 	}
 	c.footer(items...)
 }

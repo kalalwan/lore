@@ -97,6 +97,27 @@ func (m *Model) textFrame(cols, rows int, p float64) string {
 	}
 	switch m.page {
 	case "compose", "field":
+		if m.pending {
+			add(hint, clean(m.scopeName()))
+			blank()
+			wrap(strong, string(m.buffer))
+			blank()
+			elapsed := time.Since(m.started)
+			// A moving signal, never a fabricated completion percentage.
+			span := min(31, max(4, w-12))
+			signal := []byte(strings.Repeat(".", span))
+			pos := span - 1
+			if !m.still {
+				pos = absInt(int(elapsed/(200*time.Millisecond))%(2*span-2) - (span - 1))
+			}
+			signal[pos] = '*'
+			add(accent, fmt.Sprintf("[%s]   %ds", signal, int(elapsed.Seconds())))
+			focusRow = len(lines)
+			wrap("", m.status.get())
+			footer = "Esc Cancel"
+			break
+		}
+
 		if m.page == "field" {
 			wrap(strong, map[string]string{"path": "File or folder from project root", "base": "Base revision (default origin/main)", "pr": "PR number (default current)"}[m.field])
 		} else {
@@ -116,12 +137,6 @@ func (m *Model) textFrame(cols, rows int, p float64) string {
 		}
 		add(accent, "> "+left+"|"+fitText(right, room-runewidth.StringWidth(left)))
 		blank()
-		if m.pending {
-			dots := strings.Repeat(".", 1+int(time.Since(m.started).Milliseconds()/450)%3)
-			wrap(hint, m.status.get()+dots)
-			footer = "Esc Cancel"
-			break
-		}
 		if m.page == "field" {
 			footer = "Enter Apply   Esc Cancel"
 			break
@@ -164,6 +179,14 @@ func (m *Model) textFrame(cols, rows int, p float64) string {
 		add(hint, pair(clean(u.Title), fmt.Sprintf("%02d / %02d", m.index+1, len(u.Slides))))
 		blank()
 		wrap(strong, s.Title)
+		if len(s.Frames) > 0 {
+			wrap("", s.Caption)
+			add(hint, fmt.Sprintf("%d/%d   %s", m.frame+1, len(s.Frames), s.Frames[m.frame].Action))
+			if s.Mark != nil {
+				add(hint, "Mark   "+s.formatValue(*s.Mark))
+			}
+			s = s.atFrame(m.frame)
+		}
 		blank()
 		if m.opts.ASCII {
 			s.Labels = append([]string(nil), s.Labels...)

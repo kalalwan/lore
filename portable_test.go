@@ -100,9 +100,16 @@ func TestPortableLayouts(t *testing.T) {
 	if m.offset != 0 {
 		t.Fatal("did not reset scroll")
 	}
+	if !strings.Contains(m.text(80, 24), "$9") {
+		t.Fatal("missing updated total")
+	}
+	m.key(t.Context(), "[")
+	if strings.Contains(m.text(80, 24), "$9") {
+		t.Fatal("revealed later total")
+	}
 	m.key(t.Context(), "]")
-	if strings.Contains(m.text(80, 24), "Stamp earned") {
-		t.Fatal("revealed hidden step")
+	if m.frame != 1 {
+		t.Fatal("did not advance step")
 	}
 }
 
@@ -141,7 +148,7 @@ func TestLineTerminal(t *testing.T) {
 	m := newModel(Store{}, nil, Options{})
 	m.demo()
 	var b bytes.Buffer
-	must(t, m.lineMode(t.Context(), strings.NewReader("\n\n\n1\nq\n"), &b))
+	must(t, m.lineMode(t.Context(), strings.NewReader("\n\n\n\n\n\n1\nq\n"), &b))
 	if strings.Contains(b.String(), esc) || !strings.Contains(b.String(), "Exactly.") {
 		t.Fatal("line mode", b.String())
 	}
