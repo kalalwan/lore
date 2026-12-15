@@ -4,10 +4,10 @@ Ask how your project works. Follow the answer through animated diagrams in your 
 
 ## Install once
 
-On macOS, Linux or WSL, use [GitHub CLI](https://cli.github.com/) signed in to an account with access to this private repository. Review [the downloader](get.sh) and [the installer](install.sh) before running them.
+Install Lore on macOS, Linux or WSL with curl. No GitHub account is required. You can review [the downloader](get.sh) and [the installer](install.sh) first.
 
 ```sh
-gh api repos/kalalwan/lore/contents/get.sh -H Accept:application/vnd.github.raw | sh
+curl -fsSL https://raw.githubusercontent.com/kalalwan/lore/main/get.sh | sh
 ```
 
 From the folder you want to understand, run one command.

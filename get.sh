@@ -10,14 +10,7 @@ install_lore() (
   mkdir "$work/src"
   echo "Downloading kalalwan/lore ($ref)..."
   archive="$work/lore.tar.gz"
-  if command -v gh >/dev/null 2>&1 && gh auth status --hostname github.com >/dev/null 2>&1; then
-    gh api --hostname github.com "repos/kalalwan/lore/tarball/$ref" > "$archive"
-  else
-    curl -fsSL --retry 2 "https://github.com/kalalwan/lore/archive/$ref.tar.gz" -o "$archive" || {
-      echo 'For a private checkout, sign in with gh auth login first.' >&2
-      exit 1
-    }
-  fi
+  curl -fsSL --retry 2 "https://github.com/kalalwan/lore/archive/$ref.tar.gz" -o "$archive"
   tar -xzf "$archive" -C "$work/src" --strip-components=1
   cd "$work/src"
   GOWORK=off sh ./install.sh
