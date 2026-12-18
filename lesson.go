@@ -31,24 +31,26 @@ type Quiz struct {
 	Explain  string   `json:"explain"`
 }
 type Slide struct {
-	Frames  []Frame  `json:"frames,omitempty"`
-	Mark    *float64 `json:"mark,omitempty"`
-	Unit    string   `json:"unit,omitempty"`
-	Type    string   `json:"type"`
-	Title   string   `json:"title"`
-	Caption string   `json:"caption"`
-	Nav     string   `json:"nav,omitempty"`
-	Stage   string   `json:"stage"`
-	Visual  string   `json:"visual,omitempty"`
-	Labels  []string `json:"labels,omitempty"`
-	Values  []any    `json:"values,omitempty"`
-	Pick    int      `json:"pick,omitempty"`
-	Refs    []string `json:"refs,omitempty"`
-	Sources []Source `json:"sources,omitempty"`
-	Quiz    *Quiz    `json:"quiz,omitempty"`
-	Mode    string   `json:"mode,omitempty"`
-	From    float64  `json:"from,omitempty"`
-	To      float64  `json:"to,omitempty"`
+	Symbols []string   `json:"symbols,omitempty"`
+	Table   [][]string `json:"table,omitempty"`
+	Frames  []Frame    `json:"frames,omitempty"`
+	Mark    *float64   `json:"mark,omitempty"`
+	Unit    string     `json:"unit,omitempty"`
+	Type    string     `json:"type"`
+	Title   string     `json:"title"`
+	Caption string     `json:"caption"`
+	Nav     string     `json:"nav,omitempty"`
+	Stage   string     `json:"stage"`
+	Visual  string     `json:"visual,omitempty"`
+	Labels  []string   `json:"labels,omitempty"`
+	Values  []any      `json:"values,omitempty"`
+	Pick    int        `json:"pick,omitempty"`
+	Refs    []string   `json:"refs,omitempty"`
+	Sources []Source   `json:"sources,omitempty"`
+	Quiz    *Quiz      `json:"quiz,omitempty"`
+	Mode    string     `json:"mode,omitempty"`
+	From    float64    `json:"from,omitempty"`
+	To      float64    `json:"to,omitempty"`
 }
 type Lesson struct {
 	Title   string   `json:"title"`
@@ -145,6 +147,13 @@ func validate(raw []byte, j Job) ([]Lesson, error) {
 		raw = bytes.TrimPrefix(raw, []byte(prefix))
 	}
 	raw = bytes.TrimSuffix(raw, []byte("```"))
+	var envelope struct{ Answer json.RawMessage }
+	if err := json.Unmarshal(raw, &envelope); err != nil {
+		return nil, errors.New("expected a JSON object")
+	}
+	if envelope.Answer != nil {
+		return validateAnswer(raw, j)
+	}
 	var plan struct{ Lessons []Lesson }
 	if json.Unmarshal(raw, &plan) != nil || len(plan.Lessons) < 1 || len(plan.Lessons) > 6 {
 		return nil, errors.New("expected a JSON object with 1–6 lessons")
@@ -384,7 +393,10 @@ func (s Store) prepare(ctx context.Context, o Options, at *Cursor, native bool) 
 		prior["covered"] = covered
 		prior["questions"] = questions
 		extra["previous"] = prior
-		if !o.Rescope {
+		if overviewQuestion(j.Question) {
+			// The trail still works with B, but the example no longer biases retrieval.
+			delete(extra, "previous")
+		} else if !o.Rescope {
 			for _, ref := range slide.Sources {
 				j.Query += " " + filepath.Base(ref.File)
 			}
@@ -418,8 +430,13 @@ func (s Store) prepare(ctx context.Context, o Options, at *Cursor, native bool) 
 	if native {
 		prompt = strings.Replace(prompt, "Do not run tools, edit code, or expose secrets.", "Use tools for inspection and publication only. Never edit project code or expose secrets.", 1)
 	}
-	b, _ := json.MarshalIndent(extra, "", "  ")
-	return j, prompt + string(b), nil
+	var b []byte
+	if native {
+		b, _ = json.MarshalIndent(extra, "", "  ")
+	} else {
+		b, _ = json.Marshal(extra)
+	}
+	return j, prompt + "\n" + string(b), nil
 }
 func (s Store) commit(ctx context.Context, j Job, lessons []Lesson) error {
 	if j.Scope.Kind != "diff" {

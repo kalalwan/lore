@@ -179,6 +179,24 @@ func (m *Model) textFrame(cols, rows int, p float64) string {
 		add(hint, pair(clean(u.Title), fmt.Sprintf("%02d / %02d", m.index+1, len(u.Slides))))
 		blank()
 		wrap(strong, s.Title)
+		if s.Type == "answer" && len(s.Frames) == 0 {
+			blank()
+			wrap("", s.Caption)
+			blank()
+			for _, line := range s.answerLines() {
+				wrap(accent, line)
+			}
+			if s.Visual == "" {
+				for i, q := range u.Next {
+					wrap(hint, fmt.Sprintf("%d. %s", i+1, q))
+				}
+			}
+			footer = "Left/Right Step   / Ask   1-4 Explore   A Sources   ? Keys   Q Quit"
+			if u.Turn.Parent != nil {
+				footer = "Left/Right Step   B Return   / Ask   1-4 Explore   ? Keys   Q Quit"
+			}
+			break
+		}
 		if len(s.Frames) > 0 {
 			wrap("", s.Caption)
 			add(hint, fmt.Sprintf("%d/%d   %s", m.frame+1, len(s.Frames), s.Frames[m.frame].Action))

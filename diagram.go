@@ -44,6 +44,9 @@ func effectText(s Slide, v float64) string {
 	}
 }
 func description(s Slide, step int) string {
+	if s.Visual == "flow" || s.Visual == "table" {
+		return strings.Join(s.answerLines(), "\n")
+	}
 	if len(s.Frames) > 0 {
 		var parts []string
 		for i := range s.Frames {

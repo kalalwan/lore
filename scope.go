@@ -348,7 +348,11 @@ type Excerpt struct {
 	Rows []string `json:"rows"`
 }
 
-var words = regexp.MustCompile(`[\pL\pN_]{3,}`)
+var words = regexp.MustCompile(`[\pL\pN]{3,}`)
+var overview = regexp.MustCompile(`(?i)\b(big picture|zoom out|high.level|overview|overall|what.{0,30}(project|repo|codebase|app|tool) (do|about|for)|(goal|purpose) of (this|the) (project|repo|codebase|app|tool)|who uses (it|this))\b`)
+
+func overviewQuestion(q string) bool { return overview.MatchString(q) }
+
 var entry = regexp.MustCompile(`(?i)(^|/)(app|main|index|server|cli|lib|routes|readme|__init__)\.`)
 
 func evidence(ctx context.Context, root string, s Scope, question string) (Evidence, error) {
@@ -357,19 +361,43 @@ func evidence(ctx context.Context, root string, s Scope, question string) (Evide
 		return Evidence{}, err
 	}
 	e := Evidence{Files: len(groups), Refs: map[string]Source{}}
-	terms := words.FindAllString(strings.ToLower(question), 24)
+	// Match whole words, including the individual words in snake_case names.
+	// Repeated terms and the checkout name should not bias every search.
+	terms := map[string]bool{}
+	rootName := strings.ToLower(filepath.Base(root))
+	for _, w := range words.FindAllString(strings.ToLower(question), 48) {
+		switch w {
+		case "the", "and", "why", "does", "who", "this", "that", "how", "are", "what", "goal", "project", "through", "about", "with", "repo", "from", "for", "codebase", "you", "can", "have", "will", "where", "which", "when", "teach", "explain", "example", "work", "works", "without", "first", "principles", "one", "take", "here", "more", "step", "detail":
+			continue
+		}
+		if w != rootName && !strings.HasPrefix(rootName, w+"-") {
+			terms[w] = true
+		}
+	}
 	score := func(text string) int {
-		n := 0
+		if len(terms) == 0 {
+			return 0
+		}
 		text = strings.ToLower(text)
-		for _, w := range terms {
-			if strings.Contains(text, w) {
-				n++
+		// Fast negative check before tokenizing long source files.
+		for key := range terms {
+			if strings.Contains(text, key) {
+				seen := map[string]bool{}
+				for _, w := range words.FindAllString(text, -1) {
+					if terms[w] {
+						seen[w] = true
+					}
+				}
+				return len(seen)
 			}
 		}
-		return n
+		return 0
 	}
 	for i, g := range groups {
 		n := score(g.file)*8 - strings.Count(g.file, "/")
+		if s.Kind == "project" && len(terms) == 0 && strings.HasPrefix(strings.ToLower(g.file), "readme.") {
+			n += 10
+		}
 		if entry.MatchString(g.file) {
 			n += 6
 		}
@@ -398,8 +426,15 @@ func evidence(ctx context.Context, root string, s Scope, question string) (Evide
 		// Select neighborhoods around the strongest match and both sides of an edit.
 		best := map[byte]int{}
 		priority := map[byte]int{}
+		var hits []int
 		for i, l := range g.lines {
 			p := 1 + score(l.text)
+			if s.Kind == "project" && len(terms) > 0 {
+				hits = append(hits, p-1)
+			}
+			if s.Kind == "project" && len(terms) == 0 && !strings.HasPrefix(strings.ToLower(g.file), "readme.") && (strings.HasPrefix(l.text, "def ") || strings.HasPrefix(l.text, "func ") || strings.HasPrefix(l.text, "export function ")) {
+				p++
+			}
 			if p > priority[l.mark] {
 				priority[l.mark] = p
 				best[l.mark] = i
@@ -408,16 +443,48 @@ func evidence(ctx context.Context, root string, s Scope, question string) (Evide
 		if s.Kind != "project" && priority['+']+priority['-'] == 0 {
 			continue
 		}
-		g.score += 3 * max(priority[' '], priority['+'], priority['-'])
+		g.score += 9 * max(priority[' '], priority['+'], priority['-'])
 		full := g.lines
 		order := make([]row, 0, min(len(full), 140))
 		used := map[int]bool{}
-		for d := 0; d < len(full) && len(order) < 140; d++ {
-			for _, mark := range []byte("+- ") {
-				idx, ok := best[mark]
-				if !ok {
-					continue
+		var centers []int
+		for _, mark := range []byte("+- ") {
+			if idx, ok := best[mark]; ok {
+				centers = append(centers, idx)
+			}
+		}
+		// A feature often has a candidate-selection step and a later decision.
+		// Preserve both neighborhoods instead of cutting off the actual rule.
+		if len(hits) > 0 && priority[' '] > 1 {
+			window := func(i int) int {
+				sum := 3 * hits[i]
+				for _, count := range hits[max(i-7, 0):min(i+8, len(hits))] {
+					sum += count
 				}
+				return sum
+			}
+			centers = nil
+			for len(centers) < 2 {
+				bestIndex, high := -1, 0
+				for i, h := range hits {
+					if h == 0 || len(centers) > 0 && absInt(i-centers[0]) < 26 {
+						continue
+					}
+					if points := window(i); points > high {
+						bestIndex, high = i, points
+					}
+				}
+				if bestIndex < 0 {
+					break
+				}
+				if len(centers) == 0 {
+					g.score += min(high, 18)
+				}
+				centers = append(centers, bestIndex)
+			}
+		}
+		for d := 0; d < len(full) && len(order) < 140; d++ {
+			for _, idx := range centers {
 				for _, k := range []int{idx + d, idx - d} {
 					if k >= 0 && k < len(full) && !used[k] {
 						order = append(order, full[k])
@@ -435,18 +502,34 @@ func evidence(ctx context.Context, root string, s Scope, question string) (Evide
 		return e, errors.New("no readable lines in scope. Check the path or choose another change")
 	}
 	total := 0
-	quota := 22500 / min(20, len(groups))
-	for _, g := range groups {
-		if len(e.Excerpts) >= 24 || total >= 22500 {
+	budget := 22500
+	shortOverview := s.Kind == "project" && s.Prefix == "" && overviewQuestion(question)
+	if shortOverview {
+		budget = 10500
+	}
+	quota := budget / min(12, len(groups))
+	for rank, g := range groups {
+		if len(e.Excerpts) >= 24 || total >= budget {
 			if len(e.Other) < 80 {
 				e.Other = append(e.Other, g.file)
 			}
 			continue
 		}
+		allowance := quota
+		// Keep enough context to read the decision after its inputs.
+		if rank < 3 && len(terms) > 0 && s.Kind == "project" && !shortOverview {
+			allowance = max(allowance, 4400)
+			if rank == 0 {
+				allowance = max(allowance, 6500)
+			}
+		}
+		if s.Kind == "project" && strings.HasPrefix(strings.ToLower(g.file), "readme.") && len(groups) > 1 {
+			allowance = max(allowance, min(2300, budget/4))
+		}
 		selected := map[row]bool{}
 		size := 0
 		for _, l := range g.lines {
-			if size >= quota {
+			if size >= allowance {
 				break
 			}
 			selected[l] = true

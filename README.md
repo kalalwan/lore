@@ -1,8 +1,8 @@
 # Lore
 
-Ask your coding agent how a project works. Lore turns the answer into a self-paced visual lesson in [Ghostty](https://ghostty.org/). Follow one object, change a condition, then predict what happens next.
+Ask your coding agent a question. Lore shows its answer in [Ghostty](https://ghostty.org/) with diagrams you can explore. Start with the purpose of a project, trace a change, or select one step and ask how it works.
 
-![A line of songs bends into a loop. The marker crosses the join from the first song to the last.](docs/images/repeat.gif)
+![A project overview with a diagram tracing an engineering drawing to a pipe estimate](docs/images/answer.png)
 
 ## Install once
 
@@ -32,6 +32,8 @@ lore demo --lesson repeat
 
 Start on the first song of a repeating playlist. What happens if you skip **backward**? Press **Right** to try it. Watch the ends of the list meet and take the same step again. **Left** undoes the step. **R** replays the motion.
 
+![A line of songs bends into a loop. The marker crosses the join from the first song to the last.](docs/images/repeat.gif)
+
 Two more experiments run offline.
 
 | Command | Puzzle |
@@ -56,13 +58,14 @@ For project questions, install a supported CLI, sign in and make sure it is on P
 | Claude Code | `/lore follow an upload from the record button to someone's headphones` |
 | Grok Build | `/lore walk me through PR 42. What assumption should I test?` |
 
-The agent uses its conversation and tools to write a lesson and publish it to the viewer. Follow up in the same conversation to keep that context. Keep Lore running in a second pane to see new lessons arrive, or run `lore open` in the same checkout after publication.
+Already got a useful explanation? Ask `$lore visualize your last answer` in Codex or `/lore visualize your last answer` in Claude Code. The skill uses the same conversation and publishes the formatted answer locally, without starting another agent. Follow up in the same conversation to keep that context. Keep Lore running in a second pane to see new lessons arrive, or run `lore open` in the same checkout after publication.
 
 ## Start from any terminal
 
 Run `lore`. Type a question, pick a suggestion or resume a saved lesson. **Tab** opens the scope picker. **Ctrl+A** cycles agents. Click the controls or use the keys printed on screen. **Ctrl+D** opens offline examples.
 
 ```sh
+lore ask --agent codex "Who uses this project and what does it do?"
 lore ask --agent codex "Walk me through this project from first principles"
 lore ask --path src/player "Why does seeking skip a beat?"
 lore ask --changes "Could my edits affect existing playlists?"
@@ -83,10 +86,12 @@ lore ask --follow "Explain it with smaller numbers"
 | B | Return to the step and answer where you branched off |
 | A / T | Inspect source locations or read the transcript |
 | R or [ and ] | Replay the animation or adjust a step |
-| 1–4 | Test a prediction and use the hint to try again |
+| 1–4 | Select a diagram step, table column or suggested question. Edit the draft and press Enter to send. On quizzes, choose an answer |
 | N / ? / Q | New question, keyboard guide or quit |
 
 ![The follow-up editor keeps the slide in sight and offers questions written by your agent](docs/images/follow.png)
+
+Direct Codex requests use low reasoning effort to reduce wait time. Run `LORE_CODEX_EFFORT=inherit lore` to use your configured effort instead. Your agent settings stay unchanged.
 
 **Privacy and cost** — Submitting through the question box or `lore ask` starts a fresh turn with your selected CLI. Scoped source excerpts and relevant lesson history may reach the agent provider and count against usage. Use a trusted project and an approved agent. Lore validates citation IDs, including an edited row per change chapter. Those checks cannot prove the explanation is correct. Read [how the agent bridge, scoping, storage and permissions work](docs/agent-workflow.md).
 
@@ -115,4 +120,4 @@ go vet ./...
 CGO_ENABLED=0 go build -o lore .
 ```
 
-The implementation is in the root Go package. See [scope.go](scope.go) for Git evidence, [lesson.go](lesson.go) for validation and history, [agent.go](agent.go) for CLI turns, and [model.go](model.go) for the interaction model. [terminal.go](terminal.go) handles input and graphics transport. [canvas.go](canvas.go) and [diagram.go](diagram.go) draw the interface and animations. [experiment.go](experiment.go) and [ring.go](ring.go) render the reversible steps described in the [agent instructions](assets/teacher.txt).
+The implementation is in the root Go package. [answer.go](answer.go) validates the agent’s formatted response and [answer_view.go](answer_view.go) draws its sections, diagrams and tables. See [scope.go](scope.go) for Git evidence, [lesson.go](lesson.go) for validation and history, [agent.go](agent.go) for CLI turns, and [model.go](model.go) for the interaction model. [terminal.go](terminal.go) handles input and graphics transport. [canvas.go](canvas.go) and [diagram.go](diagram.go) draw the interface and animations. [experiment.go](experiment.go) and [ring.go](ring.go) render the reversible steps described in the [agent instructions](assets/teacher.txt).
