@@ -227,7 +227,7 @@ func (m *Model) suggestions() []string {
 		return []string{
 			"What changed for the person using this?", "Walk me through a case that used to fail.", "Which assumption should I test before shipping?"}
 	}
-	list := []string{"Take me through one example from start to finish.", "Which parts work together, and why?", "Teach me the trickiest part from first principles."}
+	list := []string{"What does this project do, who uses it, and why?", "Which parts work together, and why?", "Teach me the building blocks from first principles."}
 	if m.opts.Mode == "project" {
 		if m.lastSubject != "" {
 			list[1] = "Explain my last commit — " + m.lastSubject
@@ -530,6 +530,8 @@ func (m *Model) key(ctx context.Context, k string) bool {
 			}
 			if m.index+1 < len(u.Slides) {
 				m.gotoSlide(m.unit, m.index+1)
+			} else if s.Type == "answer" {
+				m.compose(true, "")
 			} else if m.unit+1 < len(m.units) {
 				m.gotoSlide(m.unit+1, 0)
 			} else if !m.demoing {
@@ -558,6 +560,13 @@ func (m *Model) key(ctx context.Context, k string) bool {
 			}
 		case "1", "2", "3", "4":
 			i := int(k[0] - '1')
+			if s.Type == "answer" && len(s.Frames) == 0 {
+				targets := s.targets(u.Next)
+				if i < len(targets) {
+					m.compose(true, targets[i])
+				}
+				break
+			}
 			if s.Quiz != nil && i < len(s.Quiz.Options) {
 				m.picked = i
 				m.offset = 0
@@ -599,12 +608,13 @@ func (m *Model) details() (string, []string) {
 	u := m.current()
 	s := m.slide()
 	if m.page == "help" {
-		return "Keyboard", []string{"Left / Right    Move through each experiment, then the next slide", "Up / Down    Switch chapter", "[   ]    Change a value or reveal a step", "1 – 4    Answer a prediction", "R    Replay animation", "/    Ask about this slide", "S    Simpler     F    First principles     E    Edge case", "B    Return from a detour", "A    Source locations     T    Transcript", "M    All lessons     N    New question", "PgUp / PgDn    Scroll text     G    Toggle graphics     Q    Quit"}
+		return "Keyboard", []string{"Left / Right    Move through each experiment, then the next slide", "Up / Down    Switch chapter", "[   ]    Change a value or reveal a step", "1 – 4    Explore a step or column, or answer a prediction", "R    Replay animation", "/    Ask about this slide", "S    Simpler     F    First principles     E    Edge case", "B    Return from a detour", "A    Source locations     T    Transcript", "M    All lessons     N    New question", "PgUp / PgDn    Scroll text     G    Toggle graphics     Q    Quit"}
 	}
 	if m.page == "text" {
 		var text []string
 		for i, l := range u.Slides {
 			text = append(text, fmt.Sprintf("%02d   %s", i+1, l.Title), l.Caption)
+			text = append(text, l.answerLines()...)
 			for j := range l.Frames {
 				text = append(text, l.frameText(j))
 			}

@@ -310,6 +310,10 @@ func (c *canvas) read(p float64) {
 	s := m.slide()
 	u := m.current()
 	c.header(u.Turn.Agent)
+	if s.Type == "answer" && len(s.Frames) == 0 {
+		c.answer(s, p)
+		return
+	}
 	if len(s.Frames) > 0 {
 		c.label(fmt.Sprintf("%02d / %02d   %s", m.index+1, len(u.Slides), u.Title), 62, 107, 925, 18, "mono", fire)
 		c.button("Lessons   M", "m", 996, 78, 148, false)

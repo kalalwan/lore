@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	_ "embed"
 	"errors"
 	"fmt"
@@ -42,11 +43,13 @@ func setup(target string) error {
 		f, err := os.OpenFile(file, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0644)
 		if os.IsExist(err) {
 			data, err := os.ReadFile(file)
-			// Earlier skills differ only in the display description. Preserve the
-			// installed file and accept either exact version on upgrade.
-			old := strings.Replace(body, "lessons in the terminal.", "lessons in Ghostty.", 1)
-			if err != nil || (string(data) != body && string(data) != old) {
-				return fmt.Errorf("kept differing skill %s. Move it aside to install Lore", file)
+			if err != nil {
+				return err
+			}
+			if string(data) != body {
+				if err := upgradeSkill(file, name, string(data), body); err != nil {
+					return err
+				}
 			}
 		} else if err != nil {
 			return err
@@ -70,6 +73,37 @@ func setup(target string) error {
 	return nil
 }
 
+// Recognize only the two unedited 0.3/0.4 templates. The installed
+// files have the name of their local CLI substituted at setup time.
+func upgradeSkill(file, name, old, body string) error {
+	const previous = "618b3868fbf19db4fde1fafd7054fd06a13bb7326be14ebdb4b97fd56c0993c5"
+	normalized := strings.Replace(old, "--agent "+name, "--agent LORE_CLIENT", 1)
+	normalized = strings.Replace(normalized, "lessons in Ghostty.", "lessons in the terminal.", 1)
+	info, err := os.Lstat(file)
+	if err != nil {
+		return err
+	}
+	if !info.Mode().IsRegular() || fmt.Sprintf("%x", sha256.Sum256([]byte(normalized))) != previous {
+		return fmt.Errorf("kept differing skill %s. Move it aside to install Lore", file)
+	}
+	tmp, err := os.CreateTemp(filepath.Dir(file), ".lore-*.md")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(tmp.Name())
+	if err = tmp.Chmod(info.Mode().Perm()); err == nil {
+		_, err = tmp.WriteString(body)
+	}
+	closeErr := tmp.Close()
+	if err != nil {
+		return err
+	}
+	if closeErr != nil {
+		return closeErr
+	}
+	return os.Rename(tmp.Name(), file)
+}
+
 func invoke(ctx context.Context, agent, prompt string) ([]byte, error) {
 	cwd, err := os.MkdirTemp("", "lore-turn-")
 	if err != nil {
@@ -86,7 +120,11 @@ func invoke(ctx context.Context, agent, prompt string) ([]byte, error) {
 	output := filepath.Join(cwd, "answer.txt")
 	switch agent {
 	case "codex":
-		args = []string{"exec", "--sandbox", "read-only", "--ephemeral", "--skip-git-repo-check", "--color", "never", "-o", output, "-"}
+		args = []string{"exec"}
+		if os.Getenv("LORE_CODEX_EFFORT") != "inherit" {
+			args = append(args, "-c", `model_reasoning_effort="low"`)
+		}
+		args = append(args, "--sandbox", "read-only", "--ephemeral", "--skip-git-repo-check", "--color", "never", "-o", output, "-")
 	case "claude":
 		args = []string{"-p", "--output-format", "text", "--tools", "", "--strict-mcp-config"}
 	case "grok":
@@ -128,15 +166,15 @@ func (s Store) ask(ctx context.Context, o Options, at *Cursor, status func(strin
 	if err != nil {
 		return err
 	}
-	status(fmt.Sprintf("Composing with %s   /   %d source lines", job.Agent, len(job.Evidence)))
+	status(fmt.Sprintf("Answering with %s   /   %d source lines", job.Agent, len(job.Evidence)))
 	raw, err := invoke(ctx, job.Agent, prompt)
 	if err != nil {
 		return err
 	}
-	status("Checking the lesson and references")
+	status("Checking references")
 	lessons, err := validate(raw, job)
 	if err != nil && len(raw) > 0 && len(raw) <= 80000 {
-		status("Correcting the lesson")
+		status("Correcting the answer format")
 		raw, err = invoke(ctx, job.Agent, prompt+"\nRepair this invalid plan. "+err.Error()+"\n"+string(raw))
 		if err != nil {
 			return err
@@ -146,7 +184,7 @@ func (s Store) ask(ctx context.Context, o Options, at *Cursor, status func(strin
 	if err != nil {
 		return err
 	}
-	status("Saving your lesson")
+	status("Saving your answer")
 	return s.commit(ctx, job, lessons)
 }
 

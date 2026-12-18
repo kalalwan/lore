@@ -41,6 +41,9 @@ func number(v any) float64 { f, _ := v.(float64); return f }
 // No styling or control sequences here so a diagram also works in a pipe.
 func diagramLines(s Slide, w, step, picked int, value, p float64) []string {
 	w = max(10, w)
+	if s.Type == "answer" && (s.Visual == "flow" || s.Visual == "table") {
+		return s.answerLines()
+	}
 	if s.Type == "effect" {
 		return effectLines(s, w, s.From+(value-s.From)*p)
 	}

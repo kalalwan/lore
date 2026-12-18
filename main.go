@@ -167,7 +167,7 @@ func run(ctx context.Context, o Options) error {
 		fmt.Print(usage)
 		return nil
 	case "version":
-		fmt.Println("lore 0.4.0")
+		fmt.Println("lore 0.5.0")
 		return nil
 	case "setup":
 		if len(o.Args) > 0 {
@@ -274,6 +274,13 @@ func run(ctx context.Context, o Options) error {
 			}
 			fmt.Println(m.display(clean(u.Title)))
 			for _, slide := range u.Slides {
+				if slide.Type == "answer" {
+					fmt.Println("\n" + m.display(slide.Title) + "\n" + m.display(slide.Caption))
+					if detail := description(slide, -1); detail != "" {
+						fmt.Println(m.display(detail))
+					}
+					continue
+				}
 				if o.ASCII {
 					fmt.Println("\n" + ascii(clean(slide.Title)))
 					if len(slide.Frames) > 0 {
